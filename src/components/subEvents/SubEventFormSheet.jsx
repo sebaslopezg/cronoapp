@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
+import AssigneePicker from '../ui/AssigneePicker.jsx';
 import BottomSheet from '../ui/BottomSheet.jsx';
 import TimePicker from '../ui/TimePicker.jsx';
 
 export default function SubEventFormSheet({
   isOpen,
   people = [],
+  users = [],
+  timeFormat = '12h',
   initialSubEvent,
   parentSubEvent,
   onClose,
@@ -14,7 +17,7 @@ export default function SubEventFormSheet({
   const [scheduledTime, setScheduledTime] = useState('');
   const [minuteOffset, setMinuteOffset] = useState('');
   const [durationMinutes, setDurationMinutes] = useState('');
-  const [assigneesText, setAssigneesText] = useState('');
+  const [assignees, setAssignees] = useState([]);
   const [comments, setComments] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -36,14 +39,14 @@ export default function SubEventFormSheet({
           ? String(initialSubEvent.durationMinutes)
           : '',
       );
-      setAssigneesText((initialSubEvent.assignees || []).join(', '));
+      setAssignees(initialSubEvent.assignees || []);
       setComments(initialSubEvent.comments || '');
     } else {
       setTitle('');
       setScheduledTime('');
       setMinuteOffset('');
       setDurationMinutes('');
-      setAssigneesText('');
+      setAssignees([]);
       setComments('');
     }
   }, [isOpen, initialSubEvent]);
@@ -54,11 +57,6 @@ export default function SubEventFormSheet({
       setErrorMessage('Ingresa el nombre del sub-evento.');
       return;
     }
-
-    const assignees = assigneesText
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
 
     const payload = {
       title: title.trim(),
@@ -117,6 +115,7 @@ export default function SubEventFormSheet({
               id="subevent-time"
               value={scheduledTime}
               onChange={setScheduledTime}
+              timeFormat={timeFormat}
               allowClear
               ariaLabel="Hora exacta"
             />
@@ -152,47 +151,16 @@ export default function SubEventFormSheet({
         </div>
 
         <div>
-          <label htmlFor="subevent-assignees" className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label htmlFor="subevent-assignees" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
             Persona a cargo
           </label>
-          <input
+          <AssigneePicker
             id="subevent-assignees"
-            type="text"
-            value={assigneesText}
-            onChange={(event) => setAssigneesText(event.target.value)}
-            className="field-input"
+            selectedNames={assignees}
+            people={people}
+            users={users}
+            onChange={setAssignees}
           />
-          {people.length > 0 ? (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {people.map((person) => {
-                const currentList = assigneesText
-                  .split(',')
-                  .map((s) => s.trim())
-                  .filter(Boolean);
-                const isSelected = currentList.includes(person.fullName);
-                return (
-                  <button
-                    key={person.id}
-                    type="button"
-                    onClick={() => {
-                      const next = isSelected
-                        ? currentList.filter((name) => name !== person.fullName)
-                        : [...currentList, person.fullName];
-                      setAssigneesText(next.join(', '));
-                    }}
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                      isSelected
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {isSelected ? '✓ ' : '+ '}
-                    {person.fullName}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
         </div>
 
         <div>

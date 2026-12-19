@@ -3,8 +3,10 @@ import { enforceRbac } from './plugins/auth.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { calendarRoutes } from './routes/calendars.routes.js';
 import { eventRoutes } from './routes/events.routes.js';
+import { locationsRoutes } from './routes/locations.routes.js';
 import { peopleRoutes } from './routes/people.routes.js';
 import { subEventRoutes } from './routes/subEvents.routes.js';
+import { templatesRoutes } from './routes/templates.routes.js';
 import { usersRoutes } from './routes/users.routes.js';
 
 export function buildApp(options = {}) {
@@ -69,6 +71,8 @@ export function buildApp(options = {}) {
   app.register(subEventRoutes);
   app.register(peopleRoutes);
   app.register(usersRoutes);
+  app.register(locationsRoutes);
+  app.register(templatesRoutes);
 
   return app;
 }

@@ -46,6 +46,36 @@ export default function SettingsSection({ theme, onChangeTheme }) {
 
       <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
         <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
+          Formato de hora
+        </h3>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => onChangeTheme({ ...theme, timeFormat: '12h' })}
+            className={`flex min-h-[48px] items-center justify-center rounded-xl border text-sm font-semibold transition ${
+              (theme.timeFormat || '12h') === '12h'
+                ? 'border-primary bg-primary-soft text-primary'
+                : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
+            12 horas (AM/PM)
+          </button>
+          <button
+            type="button"
+            onClick={() => onChangeTheme({ ...theme, timeFormat: '24h' })}
+            className={`flex min-h-[48px] items-center justify-center rounded-xl border text-sm font-semibold transition ${
+              theme.timeFormat === '24h'
+                ? 'border-primary bg-primary-soft text-primary'
+                : 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+            }`}
+          >
+            24 horas
+          </button>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
           Color principal
         </h3>
         <div className="grid grid-cols-4 gap-2.5">

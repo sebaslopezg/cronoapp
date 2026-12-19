@@ -14,18 +14,19 @@ export const THEME_COLOR_PRESETS = [
 export function loadThemeSettings() {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { mode: 'light', primaryColor: '#2563EB' };
+    if (!raw) return { mode: 'light', primaryColor: '#2563EB', timeFormat: '12h' };
     const parsed = JSON.parse(raw);
     return {
       mode: parsed.mode === 'dark' ? 'dark' : 'light',
       primaryColor: /^#[0-9a-fA-F]{6}$/.test(parsed.primaryColor) ? parsed.primaryColor : '#2563EB',
+      timeFormat: parsed.timeFormat === '24h' ? '24h' : '12h',
     };
   } catch {
-    return { mode: 'light', primaryColor: '#2563EB' };
+    return { mode: 'light', primaryColor: '#2563EB', timeFormat: '12h' };
   }
 }
 
-export function applyThemeSettings({ mode, primaryColor }) {
+export function applyThemeSettings({ mode, primaryColor, timeFormat = '12h' }) {
   const root = document.documentElement;
   root.classList.toggle('dark', mode === 'dark');
   root.style.setProperty('--primary', primaryColor);
@@ -36,7 +37,7 @@ export function applyThemeSettings({ mode, primaryColor }) {
   }
 
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode, primaryColor }));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ mode, primaryColor, timeFormat }));
   } catch {
     // Ignore storage quota errors
   }

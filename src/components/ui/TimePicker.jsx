@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { formatTimeValue } from '../../utils/dateFormat.js';
 import { ClockIcon } from './Icons.jsx';
 
-const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const HOURS_24 = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
+const HOURS_12 = ['12', '01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'];
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
 
 export default function TimePicker({
   id,
   value,
   onChange,
+  timeFormat = '12h',
   allowClear = false,
   ariaLabel = 'Seleccionar hora',
 }) {
@@ -17,21 +20,28 @@ export default function TimePicker({
   const triggerRef = useRef(null);
   const popoverRef = useRef(null);
 
-  const [selectedHour, selectedMinute] =
+  const [selectedHour24, selectedMinute] =
     value && /^\d{2}:\d{2}/.test(value) ? value.slice(0, 5).split(':') : ['09', '00'];
+
+  const hourNum = Number(selectedHour24);
+  const selectedPeriod = hourNum >= 12 ? 'PM' : 'AM';
+  const selectedHour12 = String(hourNum % 12 === 0 ? 12 : hourNum % 12).padStart(2, '0');
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
-    const popoverWidth = 256;
-    const popoverHeight = allowClear && value ? 268 : 228;
+    const popoverWidth = 264;
+    const popoverHeight = allowClear && value ? 290 : 250;
     const spaceBelow = window.innerHeight - rect.bottom;
     const openUpward = spaceBelow < popoverHeight && rect.top > spaceBelow;
 
     const top = openUpward
       ? Math.max(8, rect.top - popoverHeight - 6)
       : Math.min(window.innerHeight - popoverHeight - 8, rect.bottom + 6);
-    const left = Math.max(8, Math.min(rect.right - popoverWidth, window.innerWidth - popoverWidth - 8));
+    const left = Math.max(
+      8,
+      Math.min(rect.right - popoverWidth, window.innerWidth - popoverWidth - 8),
+    );
 
     setCoords({ top, left });
   }, [allowClear, value]);
@@ -66,12 +76,26 @@ export default function TimePicker({
     };
   }, [isOpen, updatePosition]);
 
-  function selectHour(hour) {
-    onChange(`${hour}:${selectedMinute}`);
+  function to24Hour(hour12Str, period) {
+    const h = Number(hour12Str) % 12;
+    const resolved = period === 'PM' ? h + 12 : h;
+    return String(resolved).padStart(2, '0');
   }
 
-  function selectMinute(minute) {
-    onChange(`${selectedHour}:${minute}`);
+  function handleSelectHour12(hour12Str) {
+    onChange(`${to24Hour(hour12Str, selectedPeriod)}:${selectedMinute}`);
+  }
+
+  function handleSelectPeriod(period) {
+    onChange(`${to24Hour(selectedHour12, period)}:${selectedMinute}`);
+  }
+
+  function handleSelectHour24(hour24Str) {
+    onChange(`${hour24Str}:${selectedMinute}`);
+  }
+
+  function handleSelectMinute(minute) {
+    onChange(`${selectedHour24}:${minute}`);
     setIsOpen(false);
   }
 
@@ -86,7 +110,9 @@ export default function TimePicker({
         onClick={() => setIsOpen((prev) => !prev)}
         className="field-input flex items-center justify-between gap-2 text-left"
       >
-        <span className="truncate font-medium">{value ? value.slice(0, 5) : 'Sin hora'}</span>
+        <span className="truncate font-medium">
+          {value ? formatTimeValue(value, timeFormat) : 'Sin hora'}
+        </span>
         <ClockIcon className="h-4 w-4 shrink-0 text-slate-400" />
       </button>
 
@@ -95,21 +121,46 @@ export default function TimePicker({
             <div
               ref={popoverRef}
               style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
-              className="fixed z-[60] w-64 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+              className="fixed z-[60] w-[264px] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl dark:border-slate-700 dark:bg-slate-900"
             >
+              {timeFormat === '12h' ? (
+                <div className="mb-2.5 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                  {['AM', 'PM'].map((period) => (
+                    <button
+                      key={period}
+                      type="button"
+                      onClick={() => handleSelectPeriod(period)}
+                      className={`h-8 rounded-lg text-xs font-bold transition ${
+                        selectedPeriod === period
+                          ? 'bg-primary text-white shadow-2xs'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {period}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <p className="mb-1.5 text-center text-[11px] font-semibold text-slate-400 uppercase">
                     Hora
                   </p>
-                  <div className="grid max-h-44 grid-cols-3 gap-1 overflow-y-auto pr-1">
-                    {HOURS.map((hour) => {
-                      const isActive = value && hour === selectedHour;
+                  <div className="grid max-h-40 grid-cols-3 gap-1 overflow-y-auto pr-1">
+                    {(timeFormat === '12h' ? HOURS_12 : HOURS_24).map((hour) => {
+                      const isActive =
+                        value &&
+                        (timeFormat === '12h' ? hour === selectedHour12 : hour === selectedHour24);
                       return (
                         <button
                           key={hour}
                           type="button"
-                          onClick={() => selectHour(hour)}
+                          onClick={() =>
+                            timeFormat === '12h'
+                              ? handleSelectHour12(hour)
+                              : handleSelectHour24(hour)
+                          }
                           className={`h-8 rounded-lg text-xs font-semibold transition ${
                             isActive
                               ? 'bg-primary text-white'
@@ -127,14 +178,14 @@ export default function TimePicker({
                   <p className="mb-1.5 text-center text-[11px] font-semibold text-slate-400 uppercase">
                     Minuto
                   </p>
-                  <div className="grid max-h-44 grid-cols-2 gap-1 overflow-y-auto pr-1">
+                  <div className="grid max-h-40 grid-cols-2 gap-1 overflow-y-auto pr-1">
                     {MINUTES.map((minute) => {
                       const isActive = value && minute === selectedMinute;
                       return (
                         <button
                           key={minute}
                           type="button"
-                          onClick={() => selectMinute(minute)}
+                          onClick={() => handleSelectMinute(minute)}
                           className={`h-8 rounded-lg text-xs font-semibold transition ${
                             isActive
                               ? 'bg-primary text-white'

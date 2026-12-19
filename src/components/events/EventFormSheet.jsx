@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import AssigneePicker from '../ui/AssigneePicker.jsx';
 import BottomSheet from '../ui/BottomSheet.jsx';
 import DatePicker from '../ui/DatePicker.jsx';
+import LocationPicker from '../ui/LocationPicker.jsx';
 import Select from '../ui/Select.jsx';
 import TimePicker from '../ui/TimePicker.jsx';
 import { toDateKey } from '../../utils/dateFormat.js';
@@ -16,14 +18,18 @@ export default function EventFormSheet({
   isOpen,
   calendars,
   people = [],
+  users = [],
+  locations = [],
+  timeFormat = '12h',
   initialEvent,
   defaultDate,
   onClose,
   onSubmit,
+  onCreateLocation,
 }) {
   const [calendarId, setCalendarId] = useState('');
   const [title, setTitle] = useState('');
-  const [assigneesText, setAssigneesText] = useState('');
+  const [assignees, setAssignees] = useState([]);
   const [isAllDay, setIsAllDay] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [startTime, setStartTime] = useState('09:00');
@@ -41,7 +47,7 @@ export default function EventFormSheet({
     if (initialEvent) {
       setCalendarId(initialEvent.calendarId);
       setTitle(initialEvent.title);
-      setAssigneesText((initialEvent.assignees || []).join(', '));
+      setAssignees(initialEvent.assignees || []);
       setIsAllDay(Boolean(initialEvent.isAllDay));
       setStartDate(toDateKey(initialEvent.startAt));
       setStartTime(toTimeString(initialEvent.startAt));
@@ -54,7 +60,7 @@ export default function EventFormSheet({
       const dateStr = toDateKey(baseDate);
       setCalendarId(calendars[0]?.id || '');
       setTitle('');
-      setAssigneesText('');
+      setAssignees([]);
       setIsAllDay(false);
       setStartDate(dateStr);
       setStartTime('09:00');
@@ -102,11 +108,6 @@ export default function EventFormSheet({
       startAt = startObj.toISOString();
       endAt = endObj.toISOString();
     }
-
-    const assignees = assigneesText
-      .split(',')
-      .map((item) => item.trim())
-      .filter(Boolean);
 
     setIsSubmitting(true);
     setErrorMessage('');
@@ -180,44 +181,13 @@ export default function EventFormSheet({
           >
             Encargado o encargados
           </label>
-          <input
+          <AssigneePicker
             id="event-assignees"
-            type="text"
-            value={assigneesText}
-            onChange={(event) => setAssigneesText(event.target.value)}
-            className="field-input"
+            selectedNames={assignees}
+            people={people}
+            users={users}
+            onChange={setAssignees}
           />
-          {people.length > 0 ? (
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {people.map((person) => {
-                const currentList = assigneesText
-                  .split(',')
-                  .map((s) => s.trim())
-                  .filter(Boolean);
-                const isSelected = currentList.includes(person.fullName);
-                return (
-                  <button
-                    key={person.id}
-                    type="button"
-                    onClick={() => {
-                      const next = isSelected
-                        ? currentList.filter((name) => name !== person.fullName)
-                        : [...currentList, person.fullName];
-                      setAssigneesText(next.join(', '));
-                    }}
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
-                      isSelected
-                        ? 'bg-primary text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    {isSelected ? '✓ ' : '+ '}
-                    {person.fullName}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
         </div>
 
         <label className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 dark:border-slate-700 dark:bg-slate-800/60">
@@ -273,7 +243,12 @@ export default function EventFormSheet({
                 >
                   Hora de inicio
                 </label>
-                <TimePicker id="event-start-time" value={startTime} onChange={setStartTime} />
+                <TimePicker
+                  id="event-start-time"
+                  value={startTime}
+                  onChange={setStartTime}
+                  timeFormat={timeFormat}
+                />
               </div>
             </div>
 
@@ -294,7 +269,12 @@ export default function EventFormSheet({
                 >
                   Hora de finalización
                 </label>
-                <TimePicker id="event-end-time" value={endTime} onChange={setEndTime} />
+                <TimePicker
+                  id="event-end-time"
+                  value={endTime}
+                  onChange={setEndTime}
+                  timeFormat={timeFormat}
+                />
               </div>
             </div>
           </div>
@@ -307,13 +287,12 @@ export default function EventFormSheet({
           >
             Lugar (opcional)
           </label>
-          <input
+          <LocationPicker
             id="event-location"
-            type="text"
             value={location}
-            onChange={(event) => setLocation(event.target.value)}
-            maxLength={160}
-            className="field-input"
+            locations={locations}
+            onChange={setLocation}
+            onCreateLocation={onCreateLocation}
           />
         </div>
 

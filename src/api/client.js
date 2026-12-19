@@ -126,4 +126,22 @@ export const apiClient = {
   deleteUser(id) {
     return request(`/api/users/${id}`, { method: 'DELETE' });
   },
+  getLocations() {
+    return request('/api/locations');
+  },
+  createLocation(name) {
+    return request('/api/locations', { method: 'POST', body: JSON.stringify({ name }) });
+  },
+  getTemplates() {
+    return request('/api/templates');
+  },
+  createTemplate(payload) {
+    return request('/api/templates', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  deleteTemplate(id) {
+    return request(`/api/templates/${id}`, { method: 'DELETE' });
+  },
+  applyTemplate(id, payload) {
+    return request(`/api/templates/${id}/apply`, { method: 'POST', body: JSON.stringify(payload) });
+  },
 };

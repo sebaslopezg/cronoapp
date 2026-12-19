@@ -201,7 +201,7 @@ export function getRequiredPermission(method, url) {
     return 'sub_events:write';
   }
 
-  if (path.startsWith('/api/events')) {
+  if (path.startsWith('/api/events') || path.startsWith('/api/templates') || path.startsWith('/api/locations')) {
     if (method === 'GET') return null;
     if (method === 'DELETE') return 'events:delete';
     return 'events:write';

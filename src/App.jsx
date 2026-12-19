@@ -10,6 +10,7 @@ import PeopleSection from './components/people/PeopleSection.jsx';
 import SettingsSection from './components/settings/SettingsSection.jsx';
 import SubEventFormSheet from './components/subEvents/SubEventFormSheet.jsx';
 import SubEventTree from './components/subEvents/SubEventTree.jsx';
+import TemplatesSection from './components/templates/TemplatesSection.jsx';
 import ConfirmDialog from './components/ui/ConfirmDialog.jsx';
 import UsersRolesSection from './components/users/UsersRolesSection.jsx';
 import {
@@ -23,6 +24,7 @@ import {
   PlusIcon,
   SettingsIcon,
   ShieldUsersIcon,
+  TemplateIcon,
   TrashIcon,
   UsersIcon,
 } from './components/ui/Icons.jsx';
@@ -38,6 +40,8 @@ export default function App() {
   const [theme, setTheme] = useState(() => loadThemeSettings());
   const [activeTab, setActiveTab] = useState('agenda'); // 'agenda' | 'people' | 'users' | 'settings'
   const [calendars, setCalendars] = useState([]);
+  const [locations, setLocations] = useState([]);
+  const [templates, setTemplates] = useState([]);
   const [people, setPeople] = useState([]);
   const [roles, setRoles] = useState([]);
   const [availablePermissions, setAvailablePermissions] = useState([]);
@@ -102,6 +106,16 @@ export default function App() {
     setCalendars(data.calendars || []);
   }, []);
 
+  const loadLocations = useCallback(async () => {
+    const data = await apiClient.getLocations();
+    setLocations(data.locations || []);
+  }, []);
+
+  const loadTemplates = useCallback(async () => {
+    const data = await apiClient.getTemplates();
+    setTemplates(data.templates || []);
+  }, []);
+
   const loadPeople = useCallback(async () => {
     const data = await apiClient.getPeople();
     setPeople(data.people || []);
@@ -141,7 +155,13 @@ export default function App() {
     setIsLoading(true);
     setErrorMessage('');
 
-    Promise.all([apiClient.getSession(), loadCalendars(), loadEvents()])
+    Promise.all([
+      apiClient.getSession(),
+      loadCalendars(),
+      loadLocations(),
+      loadTemplates(),
+      loadEvents(),
+    ])
       .then(([session]) => {
         if (isMounted && session) {
           setAuthState(session);
@@ -159,7 +179,7 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, [loadCalendars, loadEvents]);
+  }, [loadCalendars, loadLocations, loadTemplates, loadEvents]);
 
   useEffect(() => {
     if (canViewPeople) {
@@ -373,6 +393,57 @@ export default function App() {
     });
   }
 
+  function handleDeleteTemplate(template) {
+    askConfirm({
+      title: 'Eliminar plantilla',
+      message: `¿Seguro que deseas eliminar la plantilla "${template.name}"?`,
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          setErrorMessage('');
+          await apiClient.deleteTemplate(template.id);
+          await loadTemplates();
+        } catch (error) {
+          setErrorMessage(error.message || 'No se pudo eliminar la plantilla.');
+        }
+      },
+    });
+  }
+
+  async function handleSaveEventAsTemplate(eventObj) {
+    try {
+      setErrorMessage('');
+      const start = new Date(eventObj.startAt);
+      const end = new Date(eventObj.endAt);
+      const pad = (n) => String(n).padStart(2, '0');
+      await apiClient.createTemplate({
+        name: eventObj.title,
+        calendarId: eventObj.calendarId,
+        title: eventObj.title,
+        description: eventObj.description || null,
+        location: eventObj.location || null,
+        assignees: eventObj.assignees || [],
+        isAllDay: Boolean(eventObj.isAllDay),
+        defaultStartTime: `${pad(start.getHours())}:${pad(start.getMinutes())}`,
+        defaultEndTime: `${pad(end.getHours())}:${pad(end.getMinutes())}`,
+        subEvents: eventObj.subEvents || [],
+      });
+      await loadTemplates();
+      setActiveEvent(null);
+      setActiveTab('templates');
+    } catch (error) {
+      setErrorMessage(error.message || 'No se pudo guardar como plantilla.');
+    }
+  }
+
+  async function handleCreateLocation(name) {
+    const { location } = await apiClient.createLocation(name);
+    await loadLocations();
+    return location;
+  }
+
+  const timeFormat = theme.timeFormat || '12h';
+
   return (
     <div className="min-h-dvh bg-slate-50 pb-28 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
@@ -480,6 +551,17 @@ export default function App() {
                     {canWriteEvents ? (
                       <button
                         type="button"
+                        onClick={() => handleSaveEventAsTemplate(activeEvent)}
+                        aria-label="Guardar como plantilla"
+                        title="Guardar como plantilla"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                      >
+                        <TemplateIcon className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                    {canWriteEvents ? (
+                      <button
+                        type="button"
                         onClick={() => {
                           setEditingEvent(activeEvent);
                           setIsEventFormOpen(true);
@@ -513,7 +595,12 @@ export default function App() {
                   <ClockIcon className="h-4 w-4 shrink-0 text-slate-400" />
                   <span>
                     {formatDayHeading(new Date(activeEvent.startAt))} ·{' '}
-                    {formatTimeRange(activeEvent.startAt, activeEvent.endAt, activeEvent.isAllDay)}
+                    {formatTimeRange(
+                      activeEvent.startAt,
+                      activeEvent.endAt,
+                      activeEvent.isAllDay,
+                      timeFormat,
+                    )}
                   </span>
                 </p>
 
@@ -565,6 +652,7 @@ export default function App() {
                 <SubEventTree
                   subEvents={activeEvent.subEvents}
                   accentColor={activeEvent.calendarColor}
+                  timeFormat={timeFormat}
                   canEdit={canWriteSubEvents}
                   onAddChild={(node) => {
                     setEditingSubEvent(null);
@@ -621,6 +709,29 @@ export default function App() {
               await loadUsersAndRoles();
             }}
             onDeleteRole={handleDeleteRole}
+          />
+        ) : activeTab === 'templates' ? (
+          <TemplatesSection
+            templates={templates}
+            calendars={calendars}
+            people={people}
+            users={users}
+            locations={locations}
+            timeFormat={timeFormat}
+            canWrite={canWriteEvents}
+            canDelete={canDeleteEvents}
+            onCreateTemplate={async (payload) => {
+              await apiClient.createTemplate(payload);
+              await loadTemplates();
+            }}
+            onDeleteTemplate={handleDeleteTemplate}
+            onApplyTemplate={async (templateId, payload) => {
+              const { event } = await apiClient.applyTemplate(templateId, payload);
+              await loadEvents();
+              setSelectedDate(new Date(event.startAt));
+              setActiveTab('agenda');
+            }}
+            onCreateLocation={handleCreateLocation}
           />
         ) : activeTab === 'settings' ? (
           <SettingsSection theme={theme} onChangeTheme={setTheme} />
@@ -699,7 +810,7 @@ export default function App() {
                             </span>
                             <span className="text-xs text-slate-300 dark:text-slate-600">•</span>
                             <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                              {formatTimeRange(item.startAt, item.endAt, item.isAllDay)}
+                              {formatTimeRange(item.startAt, item.endAt, item.isAllDay, timeFormat)}
                             </span>
                           </div>
                           <p className="mt-0.5 truncate text-base font-bold text-slate-900 dark:text-slate-100">
@@ -759,6 +870,19 @@ export default function App() {
             >
               <AgendaIcon className="h-5 w-5" />
               <span>Agenda</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('templates')}
+              className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
+                activeTab === 'templates'
+                  ? 'text-primary bg-primary-soft'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <TemplateIcon className="h-5 w-5" />
+              <span>Plantillas</span>
             </button>
 
             {canViewPeople ? (
@@ -834,6 +958,9 @@ export default function App() {
         isOpen={isEventFormOpen}
         calendars={calendars}
         people={people}
+        users={users}
+        locations={locations}
+        timeFormat={timeFormat}
         initialEvent={editingEvent}
         defaultDate={selectedDate}
         onClose={() => {
@@ -841,11 +968,14 @@ export default function App() {
           setEditingEvent(null);
         }}
         onSubmit={handleSaveEvent}
+        onCreateLocation={handleCreateLocation}
       />
 
       <SubEventFormSheet
         isOpen={isSubEventFormOpen}
         people={people}
+        users={users}
+        timeFormat={timeFormat}
         initialSubEvent={editingSubEvent}
         parentSubEvent={parentSubEvent}
         onClose={() => {

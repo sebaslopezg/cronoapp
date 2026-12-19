@@ -10,7 +10,7 @@ import {
   UsersIcon,
 } from '../ui/Icons.jsx';
 
-function SubEventNode({ node, level, accentColor, canEdit, onAddChild, onEdit, onDelete }) {
+function SubEventNode({ node, level, accentColor, timeFormat, canEdit, onAddChild, onEdit, onDelete }) {
   const [isExpanded, setIsExpanded] = useState(true);
   const hasChildren = Array.isArray(node.children) && node.children.length > 0;
   // Cap visual indentation on mobile so deeply nested trees never overflow horizontally
@@ -27,7 +27,7 @@ function SubEventNode({ node, level, accentColor, canEdit, onAddChild, onEdit, o
                 style={{ backgroundColor: accentColor || '#0f172a' }}
               >
                 <ClockIcon className="h-3 w-3" />
-                {formatSubEventTiming(node)}
+                {formatSubEventTiming(node, timeFormat)}
               </span>
               {level > 0 ? (
                 <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
@@ -102,6 +102,7 @@ function SubEventNode({ node, level, accentColor, canEdit, onAddChild, onEdit, o
               node={child}
               level={level + 1}
               accentColor={accentColor}
+              timeFormat={timeFormat}
               canEdit={canEdit}
               onAddChild={onAddChild}
               onEdit={onEdit}
@@ -117,6 +118,7 @@ function SubEventNode({ node, level, accentColor, canEdit, onAddChild, onEdit, o
 export default function SubEventTree({
   subEvents,
   accentColor,
+  timeFormat = '12h',
   canEdit = true,
   onAddChild,
   onEdit,
@@ -141,6 +143,7 @@ export default function SubEventTree({
           node={node}
           level={0}
           accentColor={accentColor}
+          timeFormat={timeFormat}
           canEdit={canEdit}
           onAddChild={onAddChild}
           onEdit={onEdit}

@@ -13,10 +13,16 @@ const shortWeekdayFormatter = new Intl.DateTimeFormat('es', {
   weekday: 'short',
 });
 
-const timeFormatter = new Intl.DateTimeFormat('es', {
+const timeFormatter24 = new Intl.DateTimeFormat('es', {
   hour: '2-digit',
   minute: '2-digit',
   hour12: false,
+});
+
+const timeFormatter12 = new Intl.DateTimeFormat('es', {
+  hour: 'numeric',
+  minute: '2-digit',
+  hour12: true,
 });
 
 export function capitalize(text) {
@@ -36,11 +42,22 @@ export function formatShortWeekday(date) {
   return capitalize(shortWeekdayFormatter.format(date).replace('.', ''));
 }
 
-export function formatTimeRange(startAt, endAt, isAllDay) {
+export function formatTimeValue(time24, timeFormat = '12h') {
+  if (!time24 || !/^\d{2}:\d{2}/.test(time24)) return '';
+  const [hStr, mStr] = time24.slice(0, 5).split(':');
+  const h = Number(hStr);
+  if (timeFormat === '24h') return `${hStr}:${mStr}`;
+  const period = h >= 12 ? 'PM' : 'AM';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${mStr} ${period}`;
+}
+
+export function formatTimeRange(startAt, endAt, isAllDay, timeFormat = '12h') {
   if (isAllDay) return 'Todo el día';
   const start = new Date(startAt);
   const end = new Date(endAt);
-  return `${timeFormatter.format(start)} – ${timeFormatter.format(end)}`;
+  const fmt = timeFormat === '24h' ? timeFormatter24 : timeFormatter12;
+  return `${fmt.format(start)} – ${fmt.format(end)}`;
 }
 
 export function toDateKey(date) {
@@ -81,10 +98,10 @@ export function getMonthRange(anchorDate) {
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
-export function formatSubEventTiming(subEvent) {
+export function formatSubEventTiming(subEvent, timeFormat = '12h') {
   const parts = [];
   if (subEvent.scheduledTime) {
-    parts.push(subEvent.scheduledTime);
+    parts.push(formatTimeValue(subEvent.scheduledTime, timeFormat));
   }
   if (subEvent.minuteOffset !== null && subEvent.minuteOffset !== undefined) {
     parts.push(`Min ${subEvent.minuteOffset}`);
