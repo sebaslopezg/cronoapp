@@ -1,11 +1,14 @@
 import Fastify from 'fastify';
+import { calendarRoutes } from './routes/calendars.routes.js';
+import { eventRoutes } from './routes/events.routes.js';
+import { subEventRoutes } from './routes/subEvents.routes.js';
 
 export function buildApp(options = {}) {
   const app = Fastify({
     logger: options.logger ?? false,
   });
 
-  // Basic security headers and optional local CORS without extra dependencies
+  // Security headers and optional local CORS without extra dependencies
   app.addHook('onSend', async (request, reply, payload) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
@@ -21,6 +24,22 @@ export function buildApp(options = {}) {
     return payload;
   });
 
+  app.setErrorHandler((error, _request, reply) => {
+    if (error.validation) {
+      return reply.code(400).send({
+        error: 'Validation failed',
+        details: error.validation.map((item) => item.message),
+      });
+    }
+
+    if (error.statusCode && error.statusCode >= 400 && error.statusCode < 500) {
+      return reply.code(error.statusCode).send({ error: error.message });
+    }
+
+    app.log.error(error);
+    return reply.code(500).send({ error: 'Internal server error' });
+  });
+
   app.options('*', async (_request, reply) => {
     return reply.code(204).send();
   });
@@ -32,6 +51,10 @@ export function buildApp(options = {}) {
       timestamp: new Date().toISOString(),
     };
   });
+
+  app.register(calendarRoutes);
+  app.register(eventRoutes);
+  app.register(subEventRoutes);
 
   return app;
 }
