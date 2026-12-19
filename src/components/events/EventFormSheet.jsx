@@ -5,6 +5,7 @@ import { toDateKey, toLocalDateTimeInput } from '../../utils/dateFormat.js';
 export default function EventFormSheet({
   isOpen,
   calendars,
+  people = [],
   initialEvent,
   defaultDate,
   onClose,
@@ -171,9 +172,40 @@ export default function EventFormSheet({
             type="text"
             value={assigneesText}
             onChange={(event) => setAssigneesText(event.target.value)}
-            placeholder="Separados por coma: Pastor Carlos, Hna. Marta"
+            placeholder="Separados por coma o selecciona abajo"
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
           />
+          {people.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {people.map((person) => {
+                const currentList = assigneesText
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                const isSelected = currentList.includes(person.fullName);
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    onClick={() => {
+                      const next = isSelected
+                        ? currentList.filter((name) => name !== person.fullName)
+                        : [...currentList, person.fullName];
+                      setAssigneesText(next.join(', '));
+                    }}
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                      isSelected
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {isSelected ? '✓ ' : '+ '}
+                    {person.fullName}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
 
         <label className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5">

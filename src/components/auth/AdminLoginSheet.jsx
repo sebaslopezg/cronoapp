@@ -2,48 +2,75 @@ import { useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
 
 export default function AdminLoginSheet({ isOpen, onClose, onLogin }) {
+  const [username, setUsername] = useState('admin');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
   async function handleSubmit(event) {
     event.preventDefault();
-    if (!password) {
-      setErrorMessage('Ingresa la contraseña de administrador.');
+    if (!username.trim() || !password) {
+      setErrorMessage('Ingresa usuario y contraseña.');
       return;
     }
 
     setIsSubmitting(true);
     setErrorMessage('');
     try {
-      await onLogin(password);
+      await onLogin(username.trim(), password);
       setPassword('');
       onClose();
-    } catch {
-      setErrorMessage('Contraseña incorrecta.');
+    } catch (error) {
+      if (error.status === 503) {
+        setErrorMessage(
+          'El servidor no tiene configurada la variable ADMIN_PASSWORD (mínimo 6 caracteres).',
+        );
+      } else if (error.status === 429) {
+        setErrorMessage('Demasiados intentos de inicio de sesión. Intenta en unos minutos.');
+      } else if (error.status === 403) {
+        setErrorMessage('Esta cuenta de usuario está desactivada.');
+      } else {
+        setErrorMessage('Usuario o contraseña incorrectos.');
+      }
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <BottomSheet isOpen={isOpen} title="Acceso de administrador" onClose={onClose}>
+    <BottomSheet isOpen={isOpen} title="Iniciar sesión" onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <p className="text-sm text-slate-600">
-          Inicia sesión para crear, editar o eliminar calendarios, eventos y sub-eventos.
+          Inicia sesión con tu usuario y contraseña para gestionar calendarios, eventos, personas o
+          usuarios según tu rol.
         </p>
 
         <div>
-          <label htmlFor="admin-password" className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label htmlFor="login-username" className="mb-1.5 block text-sm font-medium text-slate-700">
+            Usuario
+          </label>
+          <input
+            id="login-username"
+            type="text"
+            autoComplete="username"
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            placeholder="admin"
+            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="login-password" className="mb-1.5 block text-sm font-medium text-slate-700">
             Contraseña
           </label>
           <input
-            id="admin-password"
+            id="login-password"
             type="password"
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="Ingresa la contraseña"
+            placeholder="Ingresa tu contraseña"
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
           />
         </div>

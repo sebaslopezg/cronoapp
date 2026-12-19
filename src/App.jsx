@@ -5,8 +5,10 @@ import CalendarFilterBar from './components/calendar/CalendarFilterBar.jsx';
 import CalendarManagerSheet from './components/calendar/CalendarManagerSheet.jsx';
 import WeekStrip from './components/calendar/WeekStrip.jsx';
 import EventFormSheet from './components/events/EventFormSheet.jsx';
+import PeopleSection from './components/people/PeopleSection.jsx';
 import SubEventFormSheet from './components/subEvents/SubEventFormSheet.jsx';
 import SubEventTree from './components/subEvents/SubEventTree.jsx';
+import UsersRolesSection from './components/users/UsersRolesSection.jsx';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
@@ -24,9 +26,20 @@ import {
 } from './utils/dateFormat.js';
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState('agenda'); // 'agenda' | 'people' | 'users'
   const [calendars, setCalendars] = useState([]);
-  const [authState, setAuthState] = useState({ authRequired: false, isAuthenticated: true });
+  const [people, setPeople] = useState([]);
+  const [roles, setRoles] = useState([]);
+  const [availablePermissions, setAvailablePermissions] = useState([]);
+  const [users, setUsers] = useState([]);
+
+  const [authState, setAuthState] = useState({
+    authRequired: false,
+    isAuthenticated: true,
+    user: null,
+  });
   const [isLoginOpen, setIsLoginOpen] = useState(false);
+
   const [selectedCalendarIds, setSelectedCalendarIds] = useState([]);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [viewMode, setViewMode] = useState('day'); // 'day' | 'month'
@@ -46,9 +59,40 @@ export default function App() {
   const [editingSubEvent, setEditingSubEvent] = useState(null);
   const [parentSubEvent, setParentSubEvent] = useState(null);
 
+  const hasPermission = useCallback(
+    (permission) => {
+      if (!authState.authRequired) return true;
+      if (!authState.isAuthenticated || !authState.user) return false;
+      return Array.isArray(authState.user.permissions)
+        ? authState.user.permissions.includes(permission)
+        : false;
+    },
+    [authState],
+  );
+
+  const canManageCalendars = hasPermission('calendars:write');
+  const canWriteEvents = hasPermission('events:write');
+  const canDeleteEvents = hasPermission('events:delete');
+  const canWriteSubEvents = hasPermission('sub_events:write');
+  const canWritePeople = hasPermission('people:write');
+  const canDeletePeople = hasPermission('people:delete');
+  const canManageUsers = hasPermission('users:manage');
+
   const loadCalendars = useCallback(async () => {
     const data = await apiClient.getCalendars();
     setCalendars(data.calendars || []);
+  }, []);
+
+  const loadPeople = useCallback(async () => {
+    const data = await apiClient.getPeople();
+    setPeople(data.people || []);
+  }, []);
+
+  const loadUsersAndRoles = useCallback(async () => {
+    const [rolesData, usersData] = await Promise.all([apiClient.getRoles(), apiClient.getUsers()]);
+    setRoles(rolesData.roles || []);
+    setAvailablePermissions(rolesData.availablePermissions || []);
+    setUsers(usersData.users || []);
   }, []);
 
   const loadEvents = useCallback(async () => {
@@ -78,7 +122,7 @@ export default function App() {
     setIsLoading(true);
     setErrorMessage('');
 
-    Promise.all([apiClient.getSession(), loadCalendars(), loadEvents()])
+    Promise.all([apiClient.getSession(), loadCalendars(), loadPeople(), loadEvents()])
       .then(([session]) => {
         if (isMounted && session) {
           setAuthState(session);
@@ -96,7 +140,16 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, [loadCalendars, loadEvents]);
+  }, [loadCalendars, loadPeople, loadEvents]);
+
+  useEffect(() => {
+    if (canManageUsers) {
+      loadUsersAndRoles().catch(() => {});
+    } else {
+      setRoles([]);
+      setUsers([]);
+    }
+  }, [canManageUsers, loadUsersAndRoles]);
 
   const eventDateKeys = useMemo(() => {
     const keys = new Set();
@@ -126,15 +179,32 @@ export default function App() {
     });
   }
 
+  async function handleLogin(username, password) {
+    const data = await apiClient.login(username, password);
+    setAuthState((prev) => ({
+      ...prev,
+      isAuthenticated: true,
+      user: data.user,
+    }));
+  }
+
+  async function handleLogout() {
+    await apiClient.logout();
+    setAuthState((prev) => ({
+      ...prev,
+      isAuthenticated: false,
+      user: null,
+    }));
+    if (activeTab === 'users') setActiveTab('agenda');
+  }
+
   async function handleCreateCalendar(payload) {
     await apiClient.createCalendar(payload);
     await loadCalendars();
   }
 
   async function handleDeleteCalendar(calendar) {
-    const confirmed = window.confirm(
-      `¿Eliminar o archivar el calendario "${calendar.name}"?`,
-    );
+    const confirmed = window.confirm(`¿Eliminar o archivar el calendario "${calendar.name}"?`);
     if (!confirmed) return;
 
     await apiClient.deleteCalendar(calendar.id);
@@ -190,20 +260,29 @@ export default function App() {
     await Promise.all([loadEventDetail(activeEvent.id), loadEvents()]);
   }
 
-  const canEdit = !authState.authRequired || authState.isAuthenticated;
-
-  async function handleLogin(password) {
-    await apiClient.login(password);
-    setAuthState((prev) => ({ ...prev, isAuthenticated: true }));
+  async function handleDeletePerson(person) {
+    const confirmed = window.confirm(`¿Eliminar a "${person.fullName}" del directorio?`);
+    if (!confirmed) return;
+    await apiClient.deletePerson(person.id);
+    await loadPeople();
   }
 
-  async function handleLogout() {
-    await apiClient.logout();
-    setAuthState((prev) => ({ ...prev, isAuthenticated: false }));
+  async function handleDeleteUser(user) {
+    const confirmed = window.confirm(`¿Eliminar al usuario "@${user.username}"?`);
+    if (!confirmed) return;
+    await apiClient.deleteUser(user.id);
+    await Promise.all([loadUsersAndRoles(), loadPeople()]);
+  }
+
+  async function handleDeleteRole(role) {
+    const confirmed = window.confirm(`¿Eliminar el rol "${role.name}"?`);
+    if (!confirmed) return;
+    await apiClient.deleteRole(role.id);
+    await loadUsersAndRoles();
   }
 
   return (
-    <div className="min-h-dvh bg-slate-50 pb-24 text-slate-900">
+    <div className="min-h-dvh bg-slate-50 pb-28 text-slate-900">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
           {activeEvent ? (
@@ -218,7 +297,11 @@ export default function App() {
           ) : (
             <div>
               <h1 className="text-lg font-bold tracking-tight text-slate-900">CronoApp</h1>
-              <p className="text-xs text-slate-500">Cronogramas de la iglesia</p>
+              <p className="text-xs text-slate-500">
+                {authState.user
+                  ? `@${authState.user.username} · ${authState.user.roleName}`
+                  : 'Cronogramas de la iglesia'}
+              </p>
             </div>
           )}
 
@@ -239,31 +322,33 @@ export default function App() {
                     onClick={() => setIsLoginOpen(true)}
                     className="min-h-[36px] rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
                   >
-                    Admin
+                    Ingresar
                   </button>
                 )
               ) : null}
 
-              <div className="inline-flex rounded-xl bg-slate-100 p-1">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('day')}
-                  className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
-                    viewMode === 'day' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                  }`}
-                >
-                  Día
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('month')}
-                  className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
-                    viewMode === 'month' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                  }`}
-                >
-                  Mes
-                </button>
-              </div>
+              {activeTab === 'agenda' ? (
+                <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('day')}
+                    className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
+                      viewMode === 'day' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                    }`}
+                  >
+                    Día
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('month')}
+                    className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
+                      viewMode === 'month' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                    }`}
+                  >
+                    Mes
+                  </button>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -287,27 +372,31 @@ export default function App() {
                   {activeEvent.calendarName}
                 </span>
 
-                {canEdit ? (
+                {canWriteEvents || canDeleteEvents ? (
                   <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingEvent(activeEvent);
-                        setIsEventFormOpen(true);
-                      }}
-                      aria-label="Editar evento"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
-                    >
-                      <EditIcon />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteEvent(activeEvent)}
-                      aria-label="Eliminar evento"
-                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50"
-                    >
-                      <TrashIcon />
-                    </button>
+                    {canWriteEvents ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingEvent(activeEvent);
+                          setIsEventFormOpen(true);
+                        }}
+                        aria-label="Editar evento"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+                      >
+                        <EditIcon />
+                      </button>
+                    ) : null}
+                    {canDeleteEvents ? (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteEvent(activeEvent)}
+                        aria-label="Eliminar evento"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50"
+                      >
+                        <TrashIcon />
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -349,7 +438,7 @@ export default function App() {
                 <h3 className="text-sm font-bold text-slate-900">
                   Cronograma de sub-eventos ({activeEvent.subEventCount ?? 0})
                 </h3>
-                {canEdit ? (
+                {canWriteSubEvents ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -371,7 +460,7 @@ export default function App() {
                 <SubEventTree
                   subEvents={activeEvent.subEvents}
                   accentColor={activeEvent.calendarColor}
-                  canEdit={canEdit}
+                  canEdit={canWriteSubEvents}
                   onAddChild={(node) => {
                     setEditingSubEvent(null);
                     setParentSubEvent(node);
@@ -387,12 +476,53 @@ export default function App() {
               )}
             </div>
           </section>
+        ) : activeTab === 'people' ? (
+          <PeopleSection
+            people={people}
+            roles={roles}
+            canWrite={canWritePeople}
+            canDelete={canDeletePeople}
+            canManageUsers={canManageUsers}
+            onCreatePerson={async (payload) => {
+              await apiClient.createPerson(payload);
+              await loadPeople();
+            }}
+            onUpdatePerson={async (id, payload) => {
+              await apiClient.updatePerson(id, payload);
+              await loadPeople();
+            }}
+            onDeletePerson={handleDeletePerson}
+            onConvertToUser={async (personId, payload) => {
+              await apiClient.convertPersonToUser(personId, payload);
+              await Promise.all([loadPeople(), loadUsersAndRoles()]);
+            }}
+          />
+        ) : activeTab === 'users' && canManageUsers ? (
+          <UsersRolesSection
+            users={users}
+            roles={roles}
+            availablePermissions={availablePermissions}
+            onCreateUser={async (payload) => {
+              await apiClient.createUser(payload);
+              await loadUsersAndRoles();
+            }}
+            onUpdateUser={async (id, payload) => {
+              await apiClient.updateUser(id, payload);
+              await loadUsersAndRoles();
+            }}
+            onDeleteUser={handleDeleteUser}
+            onCreateRole={async (payload) => {
+              await apiClient.createRole(payload);
+              await loadUsersAndRoles();
+            }}
+            onDeleteRole={handleDeleteRole}
+          />
         ) : (
           <div className="space-y-4">
             <CalendarFilterBar
               calendars={calendars}
               selectedCalendarIds={selectedCalendarIds}
-              canEdit={canEdit}
+              canEdit={canManageCalendars}
               onToggleCalendar={handleToggleCalendar}
               onSelectAll={() => setSelectedCalendarIds([])}
               onOpenManager={() => setIsCalendarManagerOpen(true)}
@@ -479,7 +609,7 @@ export default function App() {
         )}
       </main>
 
-      {!activeEvent && canEdit ? (
+      {!activeEvent && activeTab === 'agenda' && canWriteEvents ? (
         <button
           type="button"
           onClick={() => {
@@ -487,10 +617,49 @@ export default function App() {
             setIsEventFormOpen(true);
           }}
           aria-label="Crear nuevo evento"
-          className="fixed right-5 bottom-6 z-30 inline-flex h-14 w-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg transition hover:bg-slate-800 active:scale-95"
+          className="fixed right-5 bottom-20 z-30 inline-flex h-14 w-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg transition hover:bg-slate-800 active:scale-95"
         >
           <PlusIcon className="h-6 w-6" />
         </button>
+      ) : null}
+
+      {!activeEvent ? (
+        <nav
+          aria-label="Navegación principal"
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur"
+        >
+          <div className="mx-auto flex max-w-2xl items-center justify-around px-2 py-1.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('agenda')}
+              className={`flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-xl text-xs font-semibold ${
+                activeTab === 'agenda' ? 'text-slate-950' : 'text-slate-400'
+              }`}
+            >
+              Agenda
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('people')}
+              className={`flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-xl text-xs font-semibold ${
+                activeTab === 'people' ? 'text-slate-950' : 'text-slate-400'
+              }`}
+            >
+              Personas
+            </button>
+            {canManageUsers ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('users')}
+                className={`flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-xl text-xs font-semibold ${
+                  activeTab === 'users' ? 'text-slate-950' : 'text-slate-400'
+                }`}
+              >
+                Usuarios
+              </button>
+            ) : null}
+          </div>
+        </nav>
       ) : null}
 
       <AdminLoginSheet
@@ -510,6 +679,7 @@ export default function App() {
       <EventFormSheet
         isOpen={isEventFormOpen}
         calendars={calendars}
+        people={people}
         initialEvent={editingEvent}
         defaultDate={selectedDate}
         onClose={() => {
@@ -521,6 +691,7 @@ export default function App() {
 
       <SubEventFormSheet
         isOpen={isSubEventFormOpen}
+        people={people}
         initialSubEvent={editingSubEvent}
         parentSubEvent={parentSubEvent}
         onClose={() => {

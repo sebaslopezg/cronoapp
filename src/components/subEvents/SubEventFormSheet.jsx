@@ -3,6 +3,7 @@ import BottomSheet from '../ui/BottomSheet.jsx';
 
 export default function SubEventFormSheet({
   isOpen,
+  people = [],
   initialSubEvent,
   parentSubEvent,
   onClose,
@@ -161,9 +162,40 @@ export default function SubEventFormSheet({
             type="text"
             value={assigneesText}
             onChange={(event) => setAssigneesText(event.target.value)}
-            placeholder="Ej. Hna. Sofía Torres, Cuarteto Juvenil"
+            placeholder="Separados por coma o selecciona abajo"
             className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
           />
+          {people.length > 0 ? (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {people.map((person) => {
+                const currentList = assigneesText
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                const isSelected = currentList.includes(person.fullName);
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    onClick={() => {
+                      const next = isSelected
+                        ? currentList.filter((name) => name !== person.fullName)
+                        : [...currentList, person.fullName];
+                      setAssigneesText(next.join(', '));
+                    }}
+                    className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
+                      isSelected
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {isSelected ? '✓ ' : '+ '}
+                    {person.fullName}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
 
         <div>

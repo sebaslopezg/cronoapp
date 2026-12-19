@@ -1,11 +1,11 @@
 import Fastify from 'fastify';
-import { requireAdmin } from './plugins/auth.js';
+import { enforceRbac } from './plugins/auth.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { calendarRoutes } from './routes/calendars.routes.js';
 import { eventRoutes } from './routes/events.routes.js';
+import { peopleRoutes } from './routes/people.routes.js';
 import { subEventRoutes } from './routes/subEvents.routes.js';
-
-const WRITE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
+import { usersRoutes } from './routes/users.routes.js';
 
 export function buildApp(options = {}) {
   const app = Fastify({
@@ -30,15 +30,9 @@ export function buildApp(options = {}) {
     return payload;
   });
 
-  // Protect all write endpoints except /api/auth/*
+  // Enforce RBAC permissions on protected routes
   app.addHook('preHandler', async (request, reply) => {
-    if (
-      WRITE_METHODS.has(request.method) &&
-      request.url.startsWith('/api/') &&
-      !request.url.startsWith('/api/auth/')
-    ) {
-      return requireAdmin(request, reply);
-    }
+    return enforceRbac(request, reply);
   });
 
   app.setErrorHandler((error, _request, reply) => {
@@ -73,6 +67,8 @@ export function buildApp(options = {}) {
   app.register(calendarRoutes);
   app.register(eventRoutes);
   app.register(subEventRoutes);
+  app.register(peopleRoutes);
+  app.register(usersRoutes);
 
   return app;
 }

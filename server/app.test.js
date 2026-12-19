@@ -133,11 +133,14 @@ test('CRUD calendars, events, and recursive sub-events with cycle protection', a
   assert.equal(delCalRes.json().mode, 'deleted');
 });
 
-test('Admin auth protects write routes when ADMIN_PASSWORD is set', async () => {
+test('Username+password auth, people directory, person-to-user conversion, and RBAC', async () => {
   const prevPassword = process.env.ADMIN_PASSWORD;
   const prevSecret = process.env.AUTH_SECRET;
   process.env.ADMIN_PASSWORD = 'super-secret-password';
   process.env.AUTH_SECRET = 'test-hmac-secret-key';
+
+  let createdPersonId = null;
+  let createdUserId = null;
 
   try {
     const unauthRes = await app.inject({
@@ -147,23 +150,107 @@ test('Admin auth protects write routes when ADMIN_PASSWORD is set', async () => 
     });
     assert.equal(unauthRes.statusCode, 401);
 
+    // Login as bootstrap admin
     const loginRes = await app.inject({
       method: 'POST',
       url: '/api/auth/login',
-      payload: { password: 'super-secret-password' },
+      payload: { username: 'admin', password: 'super-secret-password' },
     });
     assert.equal(loginRes.statusCode, 200);
-    const setCookie = loginRes.headers['set-cookie'];
-    assert.ok(setCookie && String(setCookie).includes('cronoapp_session='));
+    const adminCookie = String(loginRes.headers['set-cookie']).split(';')[0];
+    assert.ok(adminCookie.includes('cronoapp_session='));
 
-    const sessionRes = await app.inject({
+    // Fetch roles
+    const rolesRes = await app.inject({
       method: 'GET',
-      url: '/api/auth/session',
-      headers: { cookie: String(setCookie).split(';')[0] },
+      url: '/api/roles',
+      headers: { cookie: adminCookie },
     });
-    assert.equal(sessionRes.statusCode, 200);
-    assert.equal(sessionRes.json().isAuthenticated, true);
+    assert.equal(rolesRes.statusCode, 200);
+    const viewerRole = rolesRes.json().roles.find((r) => r.slug === 'viewer');
+    assert.ok(viewerRole);
+
+    // Create a person without documentNumber
+    const personRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      headers: { cookie: adminCookie },
+      payload: { fullName: 'Hno. Samuel Prueba', phone: '3001234567' },
+    });
+    assert.equal(personRes.statusCode, 201);
+    createdPersonId = personRes.json().person.id;
+
+    // Converting without documentNumber MUST fail with 400
+    const failConvertRes = await app.inject({
+      method: 'POST',
+      url: `/api/people/${createdPersonId}/convert-to-user`,
+      headers: { cookie: adminCookie },
+      payload: {
+        username: 'samuel_test_user',
+        password: 'user-pass-123',
+        roleId: viewerRole.id,
+      },
+    });
+    assert.equal(failConvertRes.statusCode, 400);
+
+    // Converting WITH documentNumber succeeds
+    const convertRes = await app.inject({
+      method: 'POST',
+      url: `/api/people/${createdPersonId}/convert-to-user`,
+      headers: { cookie: adminCookie },
+      payload: {
+        username: 'samuel_test_user',
+        password: 'user-pass-123',
+        roleId: viewerRole.id,
+        documentNumber: 'DOC-TEST-998877',
+      },
+    });
+    assert.equal(convertRes.statusCode, 201);
+    createdUserId = convertRes.json().user.id;
+
+    // New viewer user can login, but gets 403 when trying to create a calendar
+    const viewerLoginRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { username: 'samuel_test_user', password: 'user-pass-123' },
+    });
+    assert.equal(viewerLoginRes.statusCode, 200);
+    const viewerCookie = String(viewerLoginRes.headers['set-cookie']).split(';')[0];
+
+    const forbiddenRes = await app.inject({
+      method: 'POST',
+      url: '/api/calendars',
+      headers: { cookie: viewerCookie },
+      payload: { name: 'Forbidden Calendar' },
+    });
+    assert.equal(forbiddenRes.statusCode, 403);
   } finally {
+    if (createdUserId) {
+      const loginRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'admin', password: 'super-secret-password' },
+      });
+      const adminCookie = String(loginRes.headers['set-cookie']).split(';')[0];
+      await app.inject({
+        method: 'DELETE',
+        url: `/api/users/${createdUserId}`,
+        headers: { cookie: adminCookie },
+      });
+    }
+    if (createdPersonId) {
+      const loginRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'admin', password: 'super-secret-password' },
+      });
+      const adminCookie = String(loginRes.headers['set-cookie']).split(';')[0];
+      await app.inject({
+        method: 'DELETE',
+        url: `/api/people/${createdPersonId}`,
+        headers: { cookie: adminCookie },
+      });
+    }
     if (prevPassword === undefined) delete process.env.ADMIN_PASSWORD;
     else process.env.ADMIN_PASSWORD = prevPassword;
     if (prevSecret === undefined) delete process.env.AUTH_SECRET;
