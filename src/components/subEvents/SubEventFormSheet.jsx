@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
+import TimePicker from '../ui/TimePicker.jsx';
 
 export default function SubEventFormSheet({
   isOpen,
@@ -112,12 +113,12 @@ export default function SubEventFormSheet({
             <label htmlFor="subevent-time" className="mb-1.5 block text-xs font-medium text-slate-700">
               Hora exacta
             </label>
-            <input
+            <TimePicker
               id="subevent-time"
-              type="time"
               value={scheduledTime}
-              onChange={(event) => setScheduledTime(event.target.value)}
-              className="field-input px-2.5"
+              onChange={setScheduledTime}
+              allowClear
+              ariaLabel="Hora exacta"
             />
           </div>
           <div>

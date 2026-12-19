@@ -1,7 +1,16 @@
 import { useEffect, useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
+import DatePicker from '../ui/DatePicker.jsx';
 import Select from '../ui/Select.jsx';
-import { toDateKey, toLocalDateTimeInput } from '../../utils/dateFormat.js';
+import TimePicker from '../ui/TimePicker.jsx';
+import { toDateKey } from '../../utils/dateFormat.js';
+
+function toTimeString(isoString) {
+  const d = new Date(isoString);
+  const h = String(d.getHours()).padStart(2, '0');
+  const m = String(d.getMinutes()).padStart(2, '0');
+  return `${h}:${m}`;
+}
 
 export default function EventFormSheet({
   isOpen,
@@ -16,9 +25,10 @@ export default function EventFormSheet({
   const [title, setTitle] = useState('');
   const [assigneesText, setAssigneesText] = useState('');
   const [isAllDay, setIsAllDay] = useState(false);
-  const [startValue, setStartValue] = useState('');
-  const [endValue, setEndValue] = useState('');
-  const [dateOnlyValue, setDateOnlyValue] = useState('');
+  const [startDate, setStartDate] = useState('');
+  const [startTime, setStartTime] = useState('09:00');
+  const [endDate, setEndDate] = useState('');
+  const [endTime, setEndTime] = useState('11:00');
   const [location, setLocation] = useState('');
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -33,9 +43,10 @@ export default function EventFormSheet({
       setTitle(initialEvent.title);
       setAssigneesText((initialEvent.assignees || []).join(', '));
       setIsAllDay(Boolean(initialEvent.isAllDay));
-      setStartValue(toLocalDateTimeInput(initialEvent.startAt));
-      setEndValue(toLocalDateTimeInput(initialEvent.endAt));
-      setDateOnlyValue(toDateKey(initialEvent.startAt));
+      setStartDate(toDateKey(initialEvent.startAt));
+      setStartTime(toTimeString(initialEvent.startAt));
+      setEndDate(toDateKey(initialEvent.endAt));
+      setEndTime(toTimeString(initialEvent.endAt));
       setLocation(initialEvent.location || '');
       setDescription(initialEvent.description || '');
     } else {
@@ -45,9 +56,10 @@ export default function EventFormSheet({
       setTitle('');
       setAssigneesText('');
       setIsAllDay(false);
-      setDateOnlyValue(dateStr);
-      setStartValue(`${dateStr}T09:00`);
-      setEndValue(`${dateStr}T11:00`);
+      setStartDate(dateStr);
+      setStartTime('09:00');
+      setEndDate(dateStr);
+      setEndTime('11:00');
       setLocation('');
       setDescription('');
     }
@@ -63,31 +75,24 @@ export default function EventFormSheet({
       setErrorMessage('Ingresa el título del evento.');
       return;
     }
+    if (!startDate) {
+      setErrorMessage('Selecciona una fecha válida.');
+      return;
+    }
 
     let startAt;
     let endAt;
     if (isAllDay) {
-      if (!dateOnlyValue) {
-        setErrorMessage('Selecciona una fecha válida.');
-        return;
-      }
-      const startObj = new Date(`${dateOnlyValue}T00:00:00`);
-      const endObj = new Date(`${dateOnlyValue}T23:59:59`);
-      if (Number.isNaN(startObj.getTime()) || Number.isNaN(endObj.getTime())) {
-        setErrorMessage('La fecha seleccionada no es válida.');
-        return;
-      }
+      const startObj = new Date(`${startDate}T00:00:00`);
+      const endObj = new Date(`${startDate}T23:59:59`);
       startAt = startObj.toISOString();
       endAt = endObj.toISOString();
     } else {
-      if (!startValue || !endValue) {
-        setErrorMessage('Selecciona la fecha y hora de inicio y finalización.');
-        return;
-      }
-      const startObj = new Date(startValue);
-      const endObj = new Date(endValue);
+      const resolvedEndDate = endDate || startDate;
+      const startObj = new Date(`${startDate}T${startTime || '09:00'}:00`);
+      const endObj = new Date(`${resolvedEndDate}T${endTime || '11:00'}:00`);
       if (Number.isNaN(startObj.getTime()) || Number.isNaN(endObj.getTime())) {
-        setErrorMessage('Las fechas u horas ingresadas no son válidas.');
+        setErrorMessage('Las fechas u horas seleccionadas no son válidas.');
         return;
       }
       if (endObj < startObj) {
@@ -132,7 +137,10 @@ export default function EventFormSheet({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor="event-calendar" className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="event-calendar"
+            className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+          >
             Calendario
           </label>
           <Select
@@ -149,7 +157,10 @@ export default function EventFormSheet({
         </div>
 
         <div>
-          <label htmlFor="event-title" className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="event-title"
+            className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+          >
             Título del evento
           </label>
           <input
@@ -163,7 +174,10 @@ export default function EventFormSheet({
         </div>
 
         <div>
-          <label htmlFor="event-assignees" className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="event-assignees"
+            className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+          >
             Encargado o encargados
           </label>
           <input
@@ -193,8 +207,8 @@ export default function EventFormSheet({
                     }}
                     className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
                       isSelected
-                        ? 'bg-slate-900 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        ? 'bg-primary text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
                     }`}
                   >
                     {isSelected ? '✓ ' : '+ '}
@@ -206,60 +220,91 @@ export default function EventFormSheet({
           ) : null}
         </div>
 
-        <label className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5">
-          <span className="text-sm font-medium text-slate-800">Todo el día</span>
+        <label className="flex min-h-[44px] cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 dark:border-slate-700 dark:bg-slate-800/60">
+          <span className="text-sm font-medium text-slate-800 dark:text-slate-200">Todo el día</span>
           <input
             type="checkbox"
             checked={isAllDay}
             onChange={(event) => setIsAllDay(event.target.checked)}
-            className="h-5 w-5 accent-slate-900"
+            className="h-5 w-5 accent-[var(--primary)]"
           />
         </label>
 
         {isAllDay ? (
           <div>
-            <label htmlFor="event-date" className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="event-date"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
               Fecha
             </label>
-            <input
+            <DatePicker
               id="event-date"
-              type="date"
-              value={dateOnlyValue}
-              onChange={(event) => setDateOnlyValue(event.target.value)}
-              className="field-input"
+              value={startDate}
+              onChange={(nextDate) => {
+                setStartDate(nextDate);
+                setEndDate(nextDate);
+              }}
             />
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="event-start" className="mb-1.5 block text-sm font-medium text-slate-700">
-                Inicio
-              </label>
-              <input
-                id="event-start"
-                type="datetime-local"
-                value={startValue}
-                onChange={(event) => setStartValue(event.target.value)}
-                className="field-input"
-              />
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label
+                  htmlFor="event-start-date"
+                  className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Fecha de inicio
+                </label>
+                <DatePicker
+                  id="event-start-date"
+                  value={startDate}
+                  onChange={(nextDate) => {
+                    setStartDate(nextDate);
+                    if (!endDate || endDate < nextDate) setEndDate(nextDate);
+                  }}
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="event-start-time"
+                  className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Hora de inicio
+                </label>
+                <TimePicker id="event-start-time" value={startTime} onChange={setStartTime} />
+              </div>
             </div>
-            <div>
-              <label htmlFor="event-end" className="mb-1.5 block text-sm font-medium text-slate-700">
-                Finalización
-              </label>
-              <input
-                id="event-end"
-                type="datetime-local"
-                value={endValue}
-                onChange={(event) => setEndValue(event.target.value)}
-                className="field-input"
-              />
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label
+                  htmlFor="event-end-date"
+                  className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Fecha de finalización
+                </label>
+                <DatePicker id="event-end-date" value={endDate} onChange={setEndDate} />
+              </div>
+              <div>
+                <label
+                  htmlFor="event-end-time"
+                  className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Hora de finalización
+                </label>
+                <TimePicker id="event-end-time" value={endTime} onChange={setEndTime} />
+              </div>
             </div>
           </div>
         )}
 
         <div>
-          <label htmlFor="event-location" className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="event-location"
+            className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+          >
             Lugar (opcional)
           </label>
           <input
@@ -273,7 +318,10 @@ export default function EventFormSheet({
         </div>
 
         <div>
-          <label htmlFor="event-description" className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label
+            htmlFor="event-description"
+            className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+          >
             Descripción (opcional)
           </label>
           <textarea
@@ -287,7 +335,9 @@ export default function EventFormSheet({
         </div>
 
         {errorMessage ? (
-          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{errorMessage}</p>
+          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300">
+            {errorMessage}
+          </p>
         ) : null}
 
         <button

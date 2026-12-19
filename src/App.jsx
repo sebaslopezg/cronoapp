@@ -3,12 +3,14 @@ import { apiClient } from './api/client.js';
 import AdminLoginSheet from './components/auth/AdminLoginSheet.jsx';
 import CalendarFilterBar from './components/calendar/CalendarFilterBar.jsx';
 import CalendarManagerSheet from './components/calendar/CalendarManagerSheet.jsx';
+import MonthCalendarGrid from './components/calendar/MonthCalendarGrid.jsx';
 import WeekStrip from './components/calendar/WeekStrip.jsx';
 import EventFormSheet from './components/events/EventFormSheet.jsx';
 import PeopleSection from './components/people/PeopleSection.jsx';
 import SettingsSection from './components/settings/SettingsSection.jsx';
 import SubEventFormSheet from './components/subEvents/SubEventFormSheet.jsx';
 import SubEventTree from './components/subEvents/SubEventTree.jsx';
+import ConfirmDialog from './components/ui/ConfirmDialog.jsx';
 import UsersRolesSection from './components/users/UsersRolesSection.jsx';
 import {
   AgendaIcon,
@@ -50,7 +52,9 @@ export default function App() {
 
   const [selectedCalendarIds, setSelectedCalendarIds] = useState([]);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
+  const [isFullCalendarOpen, setIsFullCalendarOpen] = useState(false);
   const [viewMode, setViewMode] = useState('day'); // 'day' | 'month'
+  const [confirmState, setConfirmState] = useState(null);
   const [events, setEvents] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
@@ -204,6 +208,14 @@ export default function App() {
     });
   }
 
+  function handleShiftMonth(months) {
+    setSelectedDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + months, 1));
+  }
+
+  function askConfirm({ title, message, confirmLabel = 'Eliminar', onConfirm }) {
+    setConfirmState({ title, message, confirmLabel, onConfirm });
+  }
+
   async function handleLogin(username, password) {
     const data = await apiClient.login(username, password);
     setAuthState((prev) => ({
@@ -230,18 +242,22 @@ export default function App() {
     await loadCalendars();
   }
 
-  async function handleDeleteCalendar(calendar) {
-    const confirmed = window.confirm(`¿Eliminar o archivar el calendario "${calendar.name}"?`);
-    if (!confirmed) return;
-
-    try {
-      setErrorMessage('');
-      await apiClient.deleteCalendar(calendar.id);
-      setSelectedCalendarIds((prev) => prev.filter((id) => id !== calendar.id));
-      await Promise.all([loadCalendars(), loadEvents()]);
-    } catch (error) {
-      setErrorMessage(error.message || 'No se pudo eliminar el calendario.');
-    }
+  function handleDeleteCalendar(calendar) {
+    askConfirm({
+      title: 'Eliminar calendario',
+      message: `¿Seguro que deseas eliminar o archivar el calendario "${calendar.name}"?`,
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          setErrorMessage('');
+          await apiClient.deleteCalendar(calendar.id);
+          setSelectedCalendarIds((prev) => prev.filter((id) => id !== calendar.id));
+          await Promise.all([loadCalendars(), loadEvents()]);
+        } catch (error) {
+          setErrorMessage(error.message || 'No se pudo eliminar el calendario.');
+        }
+      },
+    });
   }
 
   async function handleSaveEvent(payload) {
@@ -259,20 +275,22 @@ export default function App() {
     setEditingEvent(null);
   }
 
-  async function handleDeleteEvent(eventToDelete) {
-    const confirmed = window.confirm(
-      `¿Eliminar el evento "${eventToDelete.title}" y todos sus sub-eventos?`,
-    );
-    if (!confirmed) return;
-
-    try {
-      setErrorMessage('');
-      await apiClient.deleteEvent(eventToDelete.id);
-      setActiveEvent(null);
-      await loadEvents();
-    } catch (error) {
-      setErrorMessage(error.message || 'No se pudo eliminar el evento.');
-    }
+  function handleDeleteEvent(eventToDelete) {
+    askConfirm({
+      title: 'Eliminar evento',
+      message: `¿Seguro que deseas eliminar "${eventToDelete.title}" y todos sus sub-eventos?`,
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          setErrorMessage('');
+          await apiClient.deleteEvent(eventToDelete.id);
+          setActiveEvent(null);
+          await loadEvents();
+        } catch (error) {
+          setErrorMessage(error.message || 'No se pudo eliminar el evento.');
+        }
+      },
+    });
   }
 
   async function handleSaveSubEvent(payload) {
@@ -287,55 +305,72 @@ export default function App() {
     await Promise.all([loadEventDetail(activeEvent.id), loadEvents()]);
   }
 
-  async function handleDeleteSubEvent(subEvent) {
-    const confirmed = window.confirm(
-      `¿Eliminar "${subEvent.title}" y cualquier sub-evento anidado dentro de él?`,
-    );
-    if (!confirmed) return;
-
-    try {
-      setErrorMessage('');
-      await apiClient.deleteSubEvent(subEvent.id);
-      await Promise.all([loadEventDetail(activeEvent.id), loadEvents()]);
-    } catch (error) {
-      setErrorMessage(error.message || 'No se pudo eliminar el sub-evento.');
-    }
+  function handleDeleteSubEvent(subEvent) {
+    askConfirm({
+      title: 'Eliminar sub-evento',
+      message: `¿Seguro que deseas eliminar "${subEvent.title}" y cualquier sub-evento anidado dentro de él?`,
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          setErrorMessage('');
+          await apiClient.deleteSubEvent(subEvent.id);
+          await Promise.all([loadEventDetail(activeEvent.id), loadEvents()]);
+        } catch (error) {
+          setErrorMessage(error.message || 'No se pudo eliminar el sub-evento.');
+        }
+      },
+    });
   }
 
-  async function handleDeletePerson(person) {
-    const confirmed = window.confirm(`¿Eliminar a "${person.fullName}" del directorio?`);
-    if (!confirmed) return;
-    try {
-      setErrorMessage('');
-      await apiClient.deletePerson(person.id);
-      await loadPeople();
-    } catch (error) {
-      setErrorMessage(error.message || 'No se pudo eliminar la persona.');
-    }
+  function handleDeletePerson(person) {
+    askConfirm({
+      title: 'Eliminar persona',
+      message: `¿Seguro que deseas eliminar a "${person.fullName}" del directorio?`,
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          setErrorMessage('');
+          await apiClient.deletePerson(person.id);
+          await loadPeople();
+        } catch (error) {
+          setErrorMessage(error.message || 'No se pudo eliminar la persona.');
+        }
+      },
+    });
   }
 
-  async function handleDeleteUser(user) {
-    const confirmed = window.confirm(`¿Eliminar al usuario "@${user.username}"?`);
-    if (!confirmed) return;
-    try {
-      setErrorMessage('');
-      await apiClient.deleteUser(user.id);
-      await Promise.all([loadUsersAndRoles(), loadPeople()]);
-    } catch (error) {
-      setErrorMessage(error.message || 'No se pudo eliminar el usuario.');
-    }
+  function handleDeleteUser(user) {
+    askConfirm({
+      title: 'Eliminar usuario',
+      message: `¿Seguro que deseas eliminar al usuario "@${user.username}"?`,
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          setErrorMessage('');
+          await apiClient.deleteUser(user.id);
+          await Promise.all([loadUsersAndRoles(), loadPeople()]);
+        } catch (error) {
+          setErrorMessage(error.message || 'No se pudo eliminar el usuario.');
+        }
+      },
+    });
   }
 
-  async function handleDeleteRole(role) {
-    const confirmed = window.confirm(`¿Eliminar el rol "${role.name}"?`);
-    if (!confirmed) return;
-    try {
-      setErrorMessage('');
-      await apiClient.deleteRole(role.id);
-      await loadUsersAndRoles();
-    } catch (error) {
-      setErrorMessage(error.message || 'No se pudo eliminar el rol.');
-    }
+  function handleDeleteRole(role) {
+    askConfirm({
+      title: 'Eliminar rol',
+      message: `¿Seguro que deseas eliminar el rol "${role.name}"?`,
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          setErrorMessage('');
+          await apiClient.deleteRole(role.id);
+          await loadUsersAndRoles();
+        } catch (error) {
+          setErrorMessage(error.message || 'No se pudo eliminar el rol.');
+        }
+      },
+    });
   }
 
   return (
@@ -600,13 +635,25 @@ export default function App() {
               onOpenManager={() => setIsCalendarManagerOpen(true)}
             />
 
-            <WeekStrip
-              selectedDate={selectedDate}
-              eventDateKeys={eventDateKeys}
-              onSelectDate={setSelectedDate}
-              onShiftWeek={handleShiftWeek}
-              onGoToday={() => setSelectedDate(new Date())}
-            />
+            {isFullCalendarOpen ? (
+              <MonthCalendarGrid
+                selectedDate={selectedDate}
+                events={events}
+                onSelectDate={setSelectedDate}
+                onShiftMonth={handleShiftMonth}
+                onGoToday={() => setSelectedDate(new Date())}
+                onToggleCompact={() => setIsFullCalendarOpen(false)}
+              />
+            ) : (
+              <WeekStrip
+                selectedDate={selectedDate}
+                eventDateKeys={eventDateKeys}
+                onSelectDate={setSelectedDate}
+                onShiftWeek={handleShiftWeek}
+                onGoToday={() => setSelectedDate(new Date())}
+                onExpandFullCalendar={() => setIsFullCalendarOpen(true)}
+              />
+            )}
 
             <section aria-label="Lista de eventos">
               <div className="mb-2.5 flex items-center justify-between">
@@ -759,6 +806,15 @@ export default function App() {
           </div>
         </nav>
       ) : null}
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        message={confirmState?.message || ''}
+        confirmLabel={confirmState?.confirmLabel || 'Eliminar'}
+        onConfirm={() => confirmState?.onConfirm?.()}
+        onCancel={() => setConfirmState(null)}
+      />
 
       <AdminLoginSheet
         isOpen={isLoginOpen}
