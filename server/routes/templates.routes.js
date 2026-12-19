@@ -152,6 +152,78 @@ export async function templatesRoutes(app) {
     },
   );
 
+  app.patch(
+    '/api/templates/:id',
+    {
+      schema: {
+        params: idParamSchema,
+        body: {
+          type: 'object',
+          minProperties: 1,
+          properties: {
+            name: { type: 'string', minLength: 1, maxLength: 120 },
+            calendarId: { type: ['string', 'null'], pattern: uuidPattern },
+            title: { type: 'string', minLength: 1, maxLength: 160 },
+            description: { type: ['string', 'null'], maxLength: 2000 },
+            location: { type: ['string', 'null'], maxLength: 160 },
+            assignees: { type: 'array', maxItems: 30, items: { type: 'string' } },
+            isAllDay: { type: 'boolean' },
+            defaultStartTime: { type: ['string', 'null'], pattern: timePattern },
+            defaultEndTime: { type: ['string', 'null'], pattern: timePattern },
+            subEvents: { type: 'array' },
+          },
+          additionalProperties: false,
+        },
+      },
+    },
+    async (request, reply) => {
+      const pool = getPool();
+      const { id } = request.params;
+      const fields = [];
+      const values = [];
+      const pushField = (column, value, cast = '') => {
+        values.push(value);
+        fields.push(`${column} = $${values.length}${cast}`);
+      };
+
+      if (request.body.name !== undefined) pushField('name', request.body.name.trim());
+      if (request.body.calendarId !== undefined) pushField('calendar_id', request.body.calendarId);
+      if (request.body.title !== undefined) pushField('title', request.body.title.trim());
+      if (request.body.description !== undefined) {
+        pushField('description', request.body.description?.trim() || null);
+      }
+      if (request.body.location !== undefined) {
+        pushField('location', request.body.location?.trim() || null);
+      }
+      if (request.body.assignees !== undefined) {
+        pushField(
+          'assignees',
+          request.body.assignees.map((a) => String(a).trim()).filter(Boolean),
+        );
+      }
+      if (request.body.isAllDay !== undefined) pushField('is_all_day', request.body.isAllDay);
+      if (request.body.defaultStartTime !== undefined) {
+        pushField('default_start_time', request.body.defaultStartTime || '09:00');
+      }
+      if (request.body.defaultEndTime !== undefined) {
+        pushField('default_end_time', request.body.defaultEndTime || '11:00');
+      }
+      if (request.body.subEvents !== undefined) {
+        pushField('sub_events', JSON.stringify(sanitizeSubEventNodes(request.body.subEvents)), '::jsonb');
+      }
+
+      values.push(id);
+      const { rows } = await pool.query(
+        `UPDATE event_templates SET ${fields.join(', ')} WHERE id = $${values.length} RETURNING *`,
+        values,
+      );
+      if (rows.length === 0) {
+        return reply.code(404).send({ error: 'Template not found' });
+      }
+      return { template: mapTemplateRow(rows[0]) };
+    },
+  );
+
   app.delete(
     '/api/templates/:id',
     {

@@ -149,6 +149,7 @@ export async function eventRoutes(app) {
             isAllDay: { type: 'boolean' },
             startAt: { type: 'string', format: 'date-time' },
             endAt: { type: 'string', format: 'date-time' },
+            subEvents: { type: 'array' },
           },
           additionalProperties: false,
         },
@@ -165,6 +166,7 @@ export async function eventRoutes(app) {
         isAllDay = false,
         startAt,
         endAt,
+        subEvents = [],
       } = request.body;
 
       if (new Date(endAt) < new Date(startAt)) {
@@ -178,25 +180,70 @@ export async function eventRoutes(app) {
         return reply.code(404).send({ error: 'Calendar not found' });
       }
 
-      const { rows } = await pool.query(
-        `INSERT INTO events (
-           calendar_id, title, description, location, assignees, is_all_day, start_at, end_at
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING *`,
-        [
-          calendarId,
-          title.trim(),
-          description,
-          location,
-          sanitizeAssignees(assignees),
-          isAllDay,
-          startAt,
-          endAt,
-        ],
-      );
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const { rows } = await client.query(
+          `INSERT INTO events (
+             calendar_id, title, description, location, assignees, is_all_day, start_at, end_at
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           RETURNING *`,
+          [
+            calendarId,
+            title.trim(),
+            description,
+            location,
+            sanitizeAssignees(assignees),
+            isAllDay,
+            startAt,
+            endAt,
+          ],
+        );
 
-      return reply.code(201).send({ event: mapEventRow(rows[0]) });
+        const createdEvent = rows[0];
+        const insertNodes = async (parentId, nodes, depth = 1) => {
+          if (!Array.isArray(nodes) || depth > MAX_SUB_EVENT_DEPTH) return;
+          for (let i = 0; i < nodes.length; i += 1) {
+            const node = nodes[i];
+            if (!node || !node.title || !String(node.title).trim()) continue;
+            const subRes = await client.query(
+              `INSERT INTO sub_events (
+                 event_id, parent_sub_event_id, title, scheduled_time,
+                 minute_offset, duration_minutes, assignees, comments, sort_order
+               )
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+               RETURNING id`,
+              [
+                createdEvent.id,
+                parentId,
+                String(node.title).trim().slice(0, 160),
+                node.scheduledTime ? String(node.scheduledTime).slice(0, 5) : null,
+                node.minuteOffset ?? null,
+                node.durationMinutes ?? null,
+                sanitizeAssignees(node.assignees),
+                node.comments ? String(node.comments).trim().slice(0, 2000) : null,
+                i + 1,
+              ],
+            );
+            if (Array.isArray(node.children) && node.children.length > 0) {
+              await insertNodes(subRes.rows[0].id, node.children, depth + 1);
+            }
+          }
+        };
+
+        if (Array.isArray(subEvents) && subEvents.length > 0) {
+          await insertNodes(null, subEvents);
+        }
+
+        await client.query('COMMIT');
+        return reply.code(201).send({ event: mapEventRow(createdEvent) });
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
     },
   );
 

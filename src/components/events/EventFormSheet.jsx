@@ -17,6 +17,7 @@ function toTimeString(isoString) {
 export default function EventFormSheet({
   isOpen,
   calendars,
+  templates = [],
   people = [],
   users = [],
   locations = [],
@@ -27,6 +28,8 @@ export default function EventFormSheet({
   onSubmit,
   onCreateLocation,
 }) {
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
+  const [templateSubEvents, setTemplateSubEvents] = useState([]);
   const [calendarId, setCalendarId] = useState('');
   const [title, setTitle] = useState('');
   const [assignees, setAssignees] = useState([]);
@@ -45,6 +48,8 @@ export default function EventFormSheet({
     setErrorMessage('');
 
     if (initialEvent) {
+      setSelectedTemplateId('');
+      setTemplateSubEvents([]);
       setCalendarId(initialEvent.calendarId);
       setTitle(initialEvent.title);
       setAssignees(initialEvent.assignees || []);
@@ -58,6 +63,8 @@ export default function EventFormSheet({
     } else {
       const baseDate = defaultDate ? new Date(defaultDate) : new Date();
       const dateStr = toDateKey(baseDate);
+      setSelectedTemplateId('');
+      setTemplateSubEvents([]);
       setCalendarId(calendars[0]?.id || '');
       setTitle('');
       setAssignees([]);
@@ -70,6 +77,25 @@ export default function EventFormSheet({
       setDescription('');
     }
   }, [isOpen, initialEvent, defaultDate, calendars]);
+
+  function handleSelectTemplate(templateId) {
+    setSelectedTemplateId(templateId);
+    if (!templateId) {
+      setTemplateSubEvents([]);
+      return;
+    }
+    const tpl = templates.find((item) => item.id === templateId);
+    if (!tpl) return;
+    if (tpl.calendarId) setCalendarId(tpl.calendarId);
+    setTitle(tpl.title || '');
+    setAssignees(tpl.assignees || []);
+    setIsAllDay(Boolean(tpl.isAllDay));
+    setStartTime(tpl.defaultStartTime || '09:00');
+    setEndTime(tpl.defaultEndTime || '11:00');
+    setLocation(tpl.location || '');
+    setDescription(tpl.description || '');
+    setTemplateSubEvents(Array.isArray(tpl.subEvents) ? tpl.subEvents : []);
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -121,6 +147,7 @@ export default function EventFormSheet({
         endAt,
         location: location.trim() || null,
         description: description.trim() || null,
+        ...(!initialEvent && templateSubEvents.length > 0 ? { subEvents: templateSubEvents } : {}),
       });
       onClose();
     } catch (error) {
@@ -137,6 +164,31 @@ export default function EventFormSheet({
       onClose={onClose}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+        {!initialEvent && templates.length > 0 ? (
+          <div>
+            <label
+              htmlFor="event-template"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
+              Usar plantilla (opcional)
+            </label>
+            <Select
+              id="event-template"
+              value={selectedTemplateId}
+              onChange={handleSelectTemplate}
+              ariaLabel="Usar plantilla"
+              options={[
+                { value: '', label: 'Sin plantilla (evento en blanco)' },
+                ...templates.map((tpl) => ({
+                  value: tpl.id,
+                  label: tpl.name,
+                  color: tpl.calendarColor || undefined,
+                })),
+              ]}
+            />
+          </div>
+        ) : null}
+
         <div>
           <label
             htmlFor="event-calendar"

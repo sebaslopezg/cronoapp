@@ -28,12 +28,20 @@ export function loadThemeSettings() {
 
 export function applyThemeSettings({ mode, primaryColor, timeFormat = '12h' }) {
   const root = document.documentElement;
-  root.classList.toggle('dark', mode === 'dark');
+  const isDark = mode === 'dark';
+  root.classList.toggle('dark', isDark);
   root.style.setProperty('--primary', primaryColor);
+  root.style.colorScheme = isDark ? 'dark' : 'light';
+  root.style.backgroundColor = isDark ? '#020617' : '#f8fafc';
+
+  const metaScheme = document.querySelector('meta[name="color-scheme"]');
+  if (metaScheme) {
+    metaScheme.setAttribute('content', isDark ? 'dark' : 'light');
+  }
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', mode === 'dark' ? '#0f172a' : primaryColor);
+    metaTheme.setAttribute('content', isDark ? '#020617' : '#f8fafc');
   }
 
   try {

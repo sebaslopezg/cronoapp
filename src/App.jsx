@@ -724,6 +724,11 @@ export default function App() {
               await apiClient.createTemplate(payload);
               await loadTemplates();
             }}
+            onUpdateTemplate={async (id, payload) => {
+              const { template } = await apiClient.updateTemplate(id, payload);
+              await loadTemplates();
+              return template;
+            }}
             onDeleteTemplate={handleDeleteTemplate}
             onApplyTemplate={async (templateId, payload) => {
               const { event } = await apiClient.applyTemplate(templateId, payload);
@@ -957,6 +962,7 @@ export default function App() {
       <EventFormSheet
         isOpen={isEventFormOpen}
         calendars={calendars}
+        templates={templates}
         people={people}
         users={users}
         locations={locations}

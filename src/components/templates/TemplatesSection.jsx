@@ -3,10 +3,47 @@ import { formatTimeValue, toDateKey } from '../../utils/dateFormat.js';
 import AssigneePicker from '../ui/AssigneePicker.jsx';
 import BottomSheet from '../ui/BottomSheet.jsx';
 import DatePicker from '../ui/DatePicker.jsx';
-import { PlusIcon, TrashIcon } from '../ui/Icons.jsx';
+import { ChevronLeftIcon, PlusIcon, TrashIcon } from '../ui/Icons.jsx';
 import LocationPicker from '../ui/LocationPicker.jsx';
 import Select from '../ui/Select.jsx';
 import TimePicker from '../ui/TimePicker.jsx';
+import SubEventFormSheet from '../subEvents/SubEventFormSheet.jsx';
+import SubEventTree from '../subEvents/SubEventTree.jsx';
+
+function ensureNodeIds(nodes, prefix = 'tpl') {
+  if (!Array.isArray(nodes)) return [];
+  return nodes.map((node, index) => ({
+    ...node,
+    id: node.id || `${prefix}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+    children: ensureNodeIds(node.children || [], `${prefix}-${index}`),
+  }));
+}
+
+function addNodeToTree(nodes, parentId, newNode) {
+  if (!parentId) return [...nodes, newNode];
+  return nodes.map((node) =>
+    node.id === parentId
+      ? { ...node, children: [...(node.children || []), newNode] }
+      : { ...node, children: addNodeToTree(node.children || [], parentId, newNode) },
+  );
+}
+
+function updateNodeInTree(nodes, targetId, patch) {
+  return nodes.map((node) =>
+    node.id === targetId
+      ? { ...node, ...patch }
+      : { ...node, children: updateNodeInTree(node.children || [], targetId, patch) },
+  );
+}
+
+function deleteNodeFromTree(nodes, targetId) {
+  return nodes
+    .filter((node) => node.id !== targetId)
+    .map((node) => ({
+      ...node,
+      children: deleteNodeFromTree(node.children || [], targetId),
+    }));
+}
 
 export default function TemplatesSection({
   templates,
@@ -18,6 +55,7 @@ export default function TemplatesSection({
   canWrite,
   canDelete,
   onCreateTemplate,
+  onUpdateTemplate,
   onDeleteTemplate,
   onApplyTemplate,
   onCreateLocation,
@@ -43,6 +81,12 @@ export default function TemplatesSection({
   const [applyEndTime, setApplyEndTime] = useState('11:00');
   const [applyError, setApplyError] = useState('');
   const [isApplying, setIsApplying] = useState(false);
+
+  // Manage sub-events inside a template
+  const [editingTreeTemplate, setEditingTreeTemplate] = useState(null);
+  const [isSubFormOpen, setIsSubFormOpen] = useState(false);
+  const [editingSubNode, setEditingSubNode] = useState(null);
+  const [parentSubNode, setParentSubNode] = useState(null);
 
   function openCreate() {
     setName('');
@@ -119,6 +163,107 @@ export default function TemplatesSection({
     } finally {
       setIsApplying(false);
     }
+  }
+
+  async function handleSaveTemplateSubEvent(payload) {
+    if (!editingTreeTemplate) return;
+    const currentTree = ensureNodeIds(editingTreeTemplate.subEvents || []);
+    let nextTree;
+    if (editingSubNode) {
+      nextTree = updateNodeInTree(currentTree, editingSubNode.id, payload);
+    } else {
+      const newNode = {
+        ...payload,
+        id: `tpl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        children: [],
+      };
+      nextTree = addNodeToTree(currentTree, parentSubNode?.id || null, newNode);
+    }
+    const updated = await onUpdateTemplate(editingTreeTemplate.id, { subEvents: nextTree });
+    setEditingTreeTemplate({ ...editingTreeTemplate, subEvents: updated.subEvents || nextTree });
+    setEditingSubNode(null);
+    setParentSubNode(null);
+  }
+
+  async function handleDeleteTemplateSubEvent(node) {
+    if (!editingTreeTemplate) return;
+    const currentTree = ensureNodeIds(editingTreeTemplate.subEvents || []);
+    const nextTree = deleteNodeFromTree(currentTree, node.id);
+    const updated = await onUpdateTemplate(editingTreeTemplate.id, { subEvents: nextTree });
+    setEditingTreeTemplate({ ...editingTreeTemplate, subEvents: updated.subEvents || nextTree });
+  }
+
+  if (editingTreeTemplate) {
+    const treeNodes = ensureNodeIds(editingTreeTemplate.subEvents || []);
+    return (
+      <section aria-label="Sub-eventos de la plantilla" className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setEditingTreeTemplate(null)}
+            className="inline-flex min-h-[44px] items-center gap-1 text-sm font-semibold text-slate-700 dark:text-slate-200"
+          >
+            <ChevronLeftIcon />
+            Volver a plantillas
+          </button>
+          {canWrite ? (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingSubNode(null);
+                setParentSubNode(null);
+                setIsSubFormOpen(true);
+              }}
+              className="bg-primary inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white"
+            >
+              <PlusIcon className="h-4 w-4" />
+              Agregar sub-evento
+            </button>
+          ) : null}
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Plantilla</p>
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+            {editingTreeTemplate.name}
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">{editingTreeTemplate.title}</p>
+        </div>
+
+        <SubEventTree
+          subEvents={treeNodes}
+          accentColor={editingTreeTemplate.calendarColor}
+          timeFormat={timeFormat}
+          canEdit={canWrite}
+          onAddChild={(node) => {
+            setEditingSubNode(null);
+            setParentSubNode(node);
+            setIsSubFormOpen(true);
+          }}
+          onEdit={(node) => {
+            setParentSubNode(null);
+            setEditingSubNode(node);
+            setIsSubFormOpen(true);
+          }}
+          onDelete={handleDeleteTemplateSubEvent}
+        />
+
+        <SubEventFormSheet
+          isOpen={isSubFormOpen}
+          people={people}
+          users={users}
+          timeFormat={timeFormat}
+          initialSubEvent={editingSubNode}
+          parentSubEvent={parentSubNode}
+          onClose={() => {
+            setIsSubFormOpen(false);
+            setEditingSubNode(null);
+            setParentSubNode(null);
+          }}
+          onSubmit={handleSaveTemplateSubEvent}
+        />
+      </section>
+    );
   }
 
   return (
@@ -201,13 +346,20 @@ export default function TemplatesSection({
               </div>
 
               {canWrite ? (
-                <div className="mt-3 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={() => openApply(tpl)}
                     className="bg-primary-soft text-primary min-h-[38px] rounded-xl px-3.5 text-xs font-semibold"
                   >
-                    Usar plantilla en una fecha
+                    Usar en una fecha
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingTreeTemplate(tpl)}
+                    className="min-h-[38px] rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    Gestionar sub-eventos
                   </button>
                 </div>
               ) : null}

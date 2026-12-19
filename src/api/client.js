@@ -138,6 +138,9 @@ export const apiClient = {
   createTemplate(payload) {
     return request('/api/templates', { method: 'POST', body: JSON.stringify(payload) });
   },
+  updateTemplate(id, payload) {
+    return request(`/api/templates/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  },
   deleteTemplate(id) {
     return request(`/api/templates/${id}`, { method: 'DELETE' });
   },

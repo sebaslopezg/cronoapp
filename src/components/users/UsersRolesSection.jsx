@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
-import Select from '../ui/Select.jsx';
 import { PlusIcon, TrashIcon } from '../ui/Icons.jsx';
+import Select from '../ui/Select.jsx';
 
 const PERMISSION_LABELS = {
   'calendars:read': 'Ver calendarios',
@@ -30,15 +30,14 @@ export default function UsersRolesSection({
 }) {
   const [subTab, setSubTab] = useState('users'); // 'users' | 'roles'
 
-  // Create user modal state
   const [isUserFormOpen, setIsUserFormOpen] = useState(false);
   const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [roleId, setRoleId] = useState('');
   const [userError, setUserError] = useState('');
   const [isSavingUser, setIsSavingUser] = useState(false);
 
-  // Create role modal state
   const [isRoleFormOpen, setIsRoleFormOpen] = useState(false);
   const [roleName, setRoleName] = useState('');
   const [roleDescription, setRoleDescription] = useState('');
@@ -62,8 +61,14 @@ export default function UsersRolesSection({
     setIsSavingUser(true);
     setUserError('');
     try {
-      await onCreateUser({ username: username.trim(), password, roleId });
+      await onCreateUser({
+        username: username.trim(),
+        email: email.trim() || null,
+        password,
+        roleId,
+      });
       setUsername('');
+      setEmail('');
       setPassword('');
       setIsUserFormOpen(false);
     } catch (error) {
@@ -102,12 +107,14 @@ export default function UsersRolesSection({
   return (
     <section aria-label="Usuarios y roles" className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex rounded-xl bg-slate-200/70 p-1">
+        <div className="inline-flex rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800">
           <button
             type="button"
             onClick={() => setSubTab('users')}
-            className={`min-h-[36px] rounded-lg px-3.5 text-xs font-semibold ${
-              subTab === 'users' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+            className={`min-h-[36px] rounded-lg px-3.5 text-xs font-semibold transition ${
+              subTab === 'users'
+                ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
+                : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Usuarios ({users.length})
@@ -115,8 +122,10 @@ export default function UsersRolesSection({
           <button
             type="button"
             onClick={() => setSubTab('roles')}
-            className={`min-h-[36px] rounded-lg px-3.5 text-xs font-semibold ${
-              subTab === 'roles' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+            className={`min-h-[36px] rounded-lg px-3.5 text-xs font-semibold transition ${
+              subTab === 'roles'
+                ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
+                : 'text-slate-600 dark:text-slate-400'
             }`}
           >
             Roles ({roles.length})
@@ -128,10 +137,11 @@ export default function UsersRolesSection({
             type="button"
             onClick={() => {
               setRoleId(roles[0]?.id || '');
+              setEmail('');
               setUserError('');
               setIsUserFormOpen(true);
             }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
+            className="bg-primary inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white"
           >
             <PlusIcon className="h-4 w-4" />
             Nuevo usuario
@@ -143,7 +153,7 @@ export default function UsersRolesSection({
               setRoleError('');
               setIsRoleFormOpen(true);
             }}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
+            className="bg-primary inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white"
           >
             <PlusIcon className="h-4 w-4" />
             Nuevo rol
@@ -153,9 +163,11 @@ export default function UsersRolesSection({
 
       {subTab === 'users' ? (
         users.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center">
-            <p className="text-sm font-semibold text-slate-700">No hay usuarios creados</p>
-            <p className="mt-1 text-xs text-slate-500">
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+              No hay usuarios creados
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Crea usuarios aquí o convierte una persona desde la sección Personas.
             </p>
           </div>
@@ -164,13 +176,18 @@ export default function UsersRolesSection({
             {users.map((user) => (
               <li
                 key={user.id}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs"
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-slate-900">@{user.username}</p>
+                    <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      @{user.username}
+                    </p>
+                    {user.email ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{user.email}</p>
+                    ) : null}
                     {user.personName ? (
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         {user.personName}
                         {user.documentNumber ? ` · Doc: ${user.documentNumber}` : ''}
                       </p>
@@ -180,13 +197,13 @@ export default function UsersRolesSection({
                     type="button"
                     onClick={() => onDeleteUser(user)}
                     aria-label={`Eliminar usuario ${user.username}`}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50"
                   >
                     <TrashIcon />
                   </button>
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
                   <div className="min-w-[160px] flex-1">
                     <Select
                       value={user.roleId}
@@ -199,10 +216,10 @@ export default function UsersRolesSection({
                   <button
                     type="button"
                     onClick={() => onUpdateUser(user.id, { isActive: !user.isActive })}
-                    className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold ${
+                    className={`min-h-[44px] rounded-xl px-3.5 text-xs font-semibold ${
                       user.isActive
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : 'bg-slate-100 text-slate-500'
+                        ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
                     }`}
                   >
                     {user.isActive ? 'Activo' : 'Inactivo'}
@@ -215,19 +232,24 @@ export default function UsersRolesSection({
       ) : (
         <ul className="space-y-2.5">
           {roles.map((role) => (
-            <li key={role.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+            <li
+              key={role.id}
+              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
+            >
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm font-bold text-slate-900">
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                     {role.name}{' '}
                     {role.isSystem ? (
-                      <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                      <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                         Sistema
                       </span>
                     ) : null}
                   </p>
                   {role.description ? (
-                    <p className="mt-0.5 text-xs text-slate-500">{role.description}</p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      {role.description}
+                    </p>
                   ) : null}
                 </div>
                 {!role.isSystem ? (
@@ -235,7 +257,7 @@ export default function UsersRolesSection({
                     type="button"
                     onClick={() => onDeleteRole(role)}
                     aria-label={`Eliminar rol ${role.name}`}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50"
                   >
                     <TrashIcon />
                   </button>
@@ -246,7 +268,7 @@ export default function UsersRolesSection({
                 {role.permissions.map((perm) => (
                   <span
                     key={perm}
-                    className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
+                    className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                   >
                     {PERMISSION_LABELS[perm] || perm}
                   </span>
@@ -264,7 +286,10 @@ export default function UsersRolesSection({
       >
         <form onSubmit={handleCreateUser} className="space-y-4">
           <div>
-            <label htmlFor="new-user-name" className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="new-user-name"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
               Usuario *
             </label>
             <input
@@ -278,7 +303,26 @@ export default function UsersRolesSection({
           </div>
 
           <div>
-            <label htmlFor="new-user-pass" className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="new-user-email"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
+              Correo electrónico (opcional)
+            </label>
+            <input
+              id="new-user-email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className="field-input"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-user-pass"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
               Contraseña *
             </label>
             <input
@@ -292,7 +336,10 @@ export default function UsersRolesSection({
           </div>
 
           <div>
-            <label htmlFor="new-user-role" className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="new-user-role"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
               Rol *
             </label>
             <Select
@@ -305,13 +352,15 @@ export default function UsersRolesSection({
           </div>
 
           {userError ? (
-            <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{userError}</p>
+            <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300">
+              {userError}
+            </p>
           ) : null}
 
           <button
             type="submit"
             disabled={isSavingUser}
-            className="w-full min-h-[44px] rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="bg-primary w-full min-h-[44px] rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
             {isSavingUser ? 'Creando...' : 'Crear usuario'}
           </button>
@@ -325,7 +374,10 @@ export default function UsersRolesSection({
       >
         <form onSubmit={handleCreateRole} className="space-y-4">
           <div>
-            <label htmlFor="new-role-name" className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="new-role-name"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
               Nombre del rol *
             </label>
             <input
@@ -339,7 +391,10 @@ export default function UsersRolesSection({
           </div>
 
           <div>
-            <label htmlFor="new-role-desc" className="mb-1.5 block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="new-role-desc"
+              className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
               Descripción (opcional)
             </label>
             <input
@@ -352,21 +407,23 @@ export default function UsersRolesSection({
           </div>
 
           <div>
-            <span className="mb-2 block text-sm font-medium text-slate-700">Permisos</span>
+            <span className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Permisos
+            </span>
             <div className="space-y-2">
               {availablePermissions.map((perm) => (
                 <label
                   key={perm}
-                  className="flex min-h-[40px] cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-3"
+                  className="flex min-h-[40px] cursor-pointer items-center justify-between rounded-xl border border-slate-200 px-3 dark:border-slate-700"
                 >
-                  <span className="text-xs font-medium text-slate-800">
+                  <span className="text-xs font-medium text-slate-800 dark:text-slate-200">
                     {PERMISSION_LABELS[perm] || perm}
                   </span>
                   <input
                     type="checkbox"
                     checked={selectedPermissions.includes(perm)}
                     onChange={() => togglePermission(perm)}
-                    className="h-4 w-4 accent-slate-900"
+                    className="h-4 w-4 accent-[var(--primary)]"
                   />
                 </label>
               ))}
@@ -374,13 +431,15 @@ export default function UsersRolesSection({
           </div>
 
           {roleError ? (
-            <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{roleError}</p>
+            <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300">
+              {roleError}
+            </p>
           ) : null}
 
           <button
             type="submit"
             disabled={isSavingRole}
-            className="w-full min-h-[44px] rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+            className="bg-primary w-full min-h-[44px] rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-50"
           >
             {isSavingRole ? 'Guardando...' : 'Crear rol'}
           </button>

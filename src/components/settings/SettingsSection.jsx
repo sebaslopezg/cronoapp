@@ -1,5 +1,5 @@
 import { THEME_COLOR_PRESETS } from '../../utils/theme.js';
-import { BrandLogo, CheckIcon, MoonIcon, SunIcon } from '../ui/Icons.jsx';
+import { CheckIcon, MoonIcon, SunIcon } from '../ui/Icons.jsx';
 
 export default function SettingsSection({ theme, onChangeTheme }) {
   return (
@@ -115,24 +115,6 @@ export default function SettingsSection({ theme, onChangeTheme }) {
             onChange={(event) => onChangeTheme({ ...theme, primaryColor: event.target.value })}
             className="h-9 w-12 cursor-pointer rounded-lg border-0 bg-transparent"
           />
-        </div>
-      </div>
-
-      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
-        <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
-          Vista previa del tema
-        </h3>
-        <div className="flex items-center gap-3">
-          <BrandLogo className="h-11 w-11 shrink-0" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold text-slate-900 dark:text-slate-100">CronoApp</p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              El icono principal y los controles se adaptan al color seleccionado.
-            </p>
-          </div>
-          <span className="bg-primary rounded-xl px-3 py-1.5 text-xs font-semibold text-white">
-            Botón
-          </span>
         </div>
       </div>
     </section>

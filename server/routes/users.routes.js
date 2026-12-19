@@ -19,6 +19,7 @@ function mapUserRow(row) {
   return {
     id: row.id,
     username: row.username,
+    email: row.email ?? null,
     roleId: row.role_id,
     roleName: row.role_name,
     roleSlug: row.role_slug,
@@ -166,7 +167,7 @@ export async function usersRoutes(app) {
   app.get('/api/users', async () => {
     const pool = getPool();
     const { rows } = await pool.query(
-      `SELECT u.id, u.username, u.role_id, u.person_id, u.is_active, u.created_at,
+      `SELECT u.id, u.username, u.email, u.role_id, u.person_id, u.is_active, u.created_at,
               r.name AS role_name, r.slug AS role_slug,
               p.full_name AS person_name, p.document_number
        FROM users u
@@ -186,6 +187,7 @@ export async function usersRoutes(app) {
           required: ['username', 'password', 'roleId'],
           properties: {
             username: { type: 'string', minLength: 3, maxLength: 60 },
+            email: { type: ['string', 'null'], maxLength: 160 },
             password: { type: 'string', minLength: 6, maxLength: 200 },
             roleId: { type: 'string', pattern: uuidPattern },
             personId: { type: ['string', 'null'], pattern: uuidPattern },
@@ -197,6 +199,7 @@ export async function usersRoutes(app) {
     async (request, reply) => {
       const pool = getPool();
       const username = request.body.username.trim().toLowerCase();
+      const email = request.body.email?.trim() || null;
       const { password, roleId, personId = null } = request.body;
 
       if (personId) {
@@ -224,15 +227,16 @@ export async function usersRoutes(app) {
       const passwordHash = hashPassword(password);
       try {
         const { rows } = await pool.query(
-          `INSERT INTO users (username, password_hash, role_id, person_id)
-           VALUES ($1, $2, $3, $4)
-           RETURNING id, username, role_id, person_id, is_active, created_at`,
-          [username, passwordHash, roleId, personId],
+          `INSERT INTO users (username, email, password_hash, role_id, person_id)
+           VALUES ($1, $2, $3, $4, $5)
+           RETURNING id, username, email, role_id, person_id, is_active, created_at`,
+          [username, email, passwordHash, roleId, personId],
         );
         return reply.code(201).send({
           user: {
             id: rows[0].id,
             username: rows[0].username,
+            email: rows[0].email ?? null,
             roleId: rows[0].role_id,
             roleName: roleCheck.rows[0].name,
             roleSlug: roleCheck.rows[0].slug,
