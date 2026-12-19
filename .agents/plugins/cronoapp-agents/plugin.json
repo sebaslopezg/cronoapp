@@ -1,0 +1,6 @@
+{
+  "name": "cronoapp-agents",
+  "displayName": "CronoApp Team Agents",
+  "version": "1.0.0",
+  "description": "Specialized project agents for CronoApp: Node.js/Fastify backend, React/Tailwind mobile-first frontend, Git/GitHub workflows, security auditing, and code review."
+}
