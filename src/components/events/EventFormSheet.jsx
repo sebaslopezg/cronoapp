@@ -65,15 +65,35 @@ export default function EventFormSheet({
     let startAt;
     let endAt;
     if (isAllDay) {
-      startAt = new Date(`${dateOnlyValue}T00:00:00`).toISOString();
-      endAt = new Date(`${dateOnlyValue}T23:59:59`).toISOString();
+      if (!dateOnlyValue) {
+        setErrorMessage('Selecciona una fecha válida.');
+        return;
+      }
+      const startObj = new Date(`${dateOnlyValue}T00:00:00`);
+      const endObj = new Date(`${dateOnlyValue}T23:59:59`);
+      if (Number.isNaN(startObj.getTime()) || Number.isNaN(endObj.getTime())) {
+        setErrorMessage('La fecha seleccionada no es válida.');
+        return;
+      }
+      startAt = startObj.toISOString();
+      endAt = endObj.toISOString();
     } else {
-      startAt = new Date(startValue).toISOString();
-      endAt = new Date(endValue).toISOString();
-      if (new Date(endAt) < new Date(startAt)) {
+      if (!startValue || !endValue) {
+        setErrorMessage('Selecciona la fecha y hora de inicio y finalización.');
+        return;
+      }
+      const startObj = new Date(startValue);
+      const endObj = new Date(endValue);
+      if (Number.isNaN(startObj.getTime()) || Number.isNaN(endObj.getTime())) {
+        setErrorMessage('Las fechas u horas ingresadas no son válidas.');
+        return;
+      }
+      if (endObj < startObj) {
         setErrorMessage('La hora de finalización debe ser posterior a la hora de inicio.');
         return;
       }
+      startAt = startObj.toISOString();
+      endAt = endObj.toISOString();
     }
 
     const assignees = assigneesText

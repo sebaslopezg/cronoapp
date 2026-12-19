@@ -132,3 +132,41 @@ test('CRUD calendars, events, and recursive sub-events with cycle protection', a
   assert.equal(delCalRes.statusCode, 200);
   assert.equal(delCalRes.json().mode, 'deleted');
 });
+
+test('Admin auth protects write routes when ADMIN_PASSWORD is set', async () => {
+  const prevPassword = process.env.ADMIN_PASSWORD;
+  const prevSecret = process.env.AUTH_SECRET;
+  process.env.ADMIN_PASSWORD = 'super-secret-password';
+  process.env.AUTH_SECRET = 'test-hmac-secret-key';
+
+  try {
+    const unauthRes = await app.inject({
+      method: 'POST',
+      url: '/api/calendars',
+      payload: { name: 'Unauthorized Calendar' },
+    });
+    assert.equal(unauthRes.statusCode, 401);
+
+    const loginRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      payload: { password: 'super-secret-password' },
+    });
+    assert.equal(loginRes.statusCode, 200);
+    const setCookie = loginRes.headers['set-cookie'];
+    assert.ok(setCookie && String(setCookie).includes('cronoapp_session='));
+
+    const sessionRes = await app.inject({
+      method: 'GET',
+      url: '/api/auth/session',
+      headers: { cookie: String(setCookie).split(';')[0] },
+    });
+    assert.equal(sessionRes.statusCode, 200);
+    assert.equal(sessionRes.json().isAuthenticated, true);
+  } finally {
+    if (prevPassword === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = prevPassword;
+    if (prevSecret === undefined) delete process.env.AUTH_SECRET;
+    else process.env.AUTH_SECRET = prevSecret;
+  }
+});

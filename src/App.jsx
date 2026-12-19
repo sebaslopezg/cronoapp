@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiClient } from './api/client.js';
+import AdminLoginSheet from './components/auth/AdminLoginSheet.jsx';
 import CalendarFilterBar from './components/calendar/CalendarFilterBar.jsx';
 import CalendarManagerSheet from './components/calendar/CalendarManagerSheet.jsx';
 import WeekStrip from './components/calendar/WeekStrip.jsx';
@@ -24,6 +25,8 @@ import {
 
 export default function App() {
   const [calendars, setCalendars] = useState([]);
+  const [authState, setAuthState] = useState({ authRequired: false, isAuthenticated: true });
+  const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [selectedCalendarIds, setSelectedCalendarIds] = useState([]);
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [viewMode, setViewMode] = useState('day'); // 'day' | 'month'
@@ -75,7 +78,12 @@ export default function App() {
     setIsLoading(true);
     setErrorMessage('');
 
-    Promise.all([loadCalendars(), loadEvents()])
+    Promise.all([apiClient.getSession(), loadCalendars(), loadEvents()])
+      .then(([session]) => {
+        if (isMounted && session) {
+          setAuthState(session);
+        }
+      })
       .catch((error) => {
         if (isMounted) {
           setErrorMessage(error.message || 'Error al cargar los datos.');
@@ -182,6 +190,18 @@ export default function App() {
     await Promise.all([loadEventDetail(activeEvent.id), loadEvents()]);
   }
 
+  const canEdit = !authState.authRequired || authState.isAuthenticated;
+
+  async function handleLogin(password) {
+    await apiClient.login(password);
+    setAuthState((prev) => ({ ...prev, isAuthenticated: true }));
+  }
+
+  async function handleLogout() {
+    await apiClient.logout();
+    setAuthState((prev) => ({ ...prev, isAuthenticated: false }));
+  }
+
   return (
     <div className="min-h-dvh bg-slate-50 pb-24 text-slate-900">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
@@ -203,25 +223,47 @@ export default function App() {
           )}
 
           {!activeEvent ? (
-            <div className="inline-flex rounded-xl bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => setViewMode('day')}
-                className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
-                  viewMode === 'day' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                }`}
-              >
-                Día
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('month')}
-                className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
-                  viewMode === 'month' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                }`}
-              >
-                Mes
-              </button>
+            <div className="flex items-center gap-2">
+              {authState.authRequired ? (
+                authState.isAuthenticated ? (
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="min-h-[36px] rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                  >
+                    Salir
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsLoginOpen(true)}
+                    className="min-h-[36px] rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    Admin
+                  </button>
+                )
+              ) : null}
+
+              <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('day')}
+                  className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
+                    viewMode === 'day' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  Día
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('month')}
+                  className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
+                    viewMode === 'month' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  Mes
+                </button>
+              </div>
             </div>
           ) : null}
         </div>
@@ -245,27 +287,29 @@ export default function App() {
                   {activeEvent.calendarName}
                 </span>
 
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingEvent(activeEvent);
-                      setIsEventFormOpen(true);
-                    }}
-                    aria-label="Editar evento"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
-                  >
-                    <EditIcon />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteEvent(activeEvent)}
-                    aria-label="Eliminar evento"
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50"
-                  >
-                    <TrashIcon />
-                  </button>
-                </div>
+                {canEdit ? (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingEvent(activeEvent);
+                        setIsEventFormOpen(true);
+                      }}
+                      aria-label="Editar evento"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+                    >
+                      <EditIcon />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteEvent(activeEvent)}
+                      aria-label="Eliminar evento"
+                      className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50"
+                    >
+                      <TrashIcon />
+                    </button>
+                  </div>
+                ) : null}
               </div>
 
               <h2 className="mt-3 text-xl font-bold text-slate-900">{activeEvent.title}</h2>
@@ -305,18 +349,20 @@ export default function App() {
                 <h3 className="text-sm font-bold text-slate-900">
                   Cronograma de sub-eventos ({activeEvent.subEventCount ?? 0})
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingSubEvent(null);
-                    setParentSubEvent(null);
-                    setIsSubEventFormOpen(true);
-                  }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
-                >
-                  <PlusIcon className="h-4 w-4" />
-                  Agregar sub-evento
-                </button>
+                {canEdit ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingSubEvent(null);
+                      setParentSubEvent(null);
+                      setIsSubEventFormOpen(true);
+                    }}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    <PlusIcon className="h-4 w-4" />
+                    Agregar sub-evento
+                  </button>
+                ) : null}
               </div>
 
               {isLoadingDetail ? (
@@ -325,6 +371,7 @@ export default function App() {
                 <SubEventTree
                   subEvents={activeEvent.subEvents}
                   accentColor={activeEvent.calendarColor}
+                  canEdit={canEdit}
                   onAddChild={(node) => {
                     setEditingSubEvent(null);
                     setParentSubEvent(node);
@@ -345,6 +392,7 @@ export default function App() {
             <CalendarFilterBar
               calendars={calendars}
               selectedCalendarIds={selectedCalendarIds}
+              canEdit={canEdit}
               onToggleCalendar={handleToggleCalendar}
               onSelectAll={() => setSelectedCalendarIds([])}
               onOpenManager={() => setIsCalendarManagerOpen(true)}
@@ -431,7 +479,7 @@ export default function App() {
         )}
       </main>
 
-      {!activeEvent ? (
+      {!activeEvent && canEdit ? (
         <button
           type="button"
           onClick={() => {
@@ -444,6 +492,12 @@ export default function App() {
           <PlusIcon className="h-6 w-6" />
         </button>
       ) : null}
+
+      <AdminLoginSheet
+        isOpen={isLoginOpen}
+        onClose={() => setIsLoginOpen(false)}
+        onLogin={handleLogin}
+      />
 
       <CalendarManagerSheet
         isOpen={isCalendarManagerOpen}

@@ -116,7 +116,8 @@ export async function eventRoutes(app) {
            WHERE st.depth < $2
          )
          SELECT * FROM sub_tree
-         ORDER BY depth ASC, sort_order ASC, scheduled_time ASC NULLS LAST, created_at ASC`,
+         ORDER BY depth ASC, sort_order ASC, scheduled_time ASC NULLS LAST, created_at ASC
+         LIMIT 1000`,
         [id, MAX_SUB_EVENT_DEPTH],
       );
 

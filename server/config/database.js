@@ -21,7 +21,7 @@ export function getPool() {
 
     pool = new Pool({
       connectionString,
-      ssl: requiresSsl ? { rejectUnauthorized: false } : undefined,
+      ssl: requiresSsl ? { rejectUnauthorized: true } : undefined,
       max: 5,
     });
   }

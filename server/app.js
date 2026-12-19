@@ -1,7 +1,11 @@
 import Fastify from 'fastify';
+import { requireAdmin } from './plugins/auth.js';
+import { authRoutes } from './routes/auth.routes.js';
 import { calendarRoutes } from './routes/calendars.routes.js';
 import { eventRoutes } from './routes/events.routes.js';
 import { subEventRoutes } from './routes/subEvents.routes.js';
+
+const WRITE_METHODS = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
 
 export function buildApp(options = {}) {
   const app = Fastify({
@@ -16,12 +20,25 @@ export function buildApp(options = {}) {
 
     const allowedOrigin = process.env.CORS_ORIGIN;
     if (allowedOrigin && request.headers.origin === allowedOrigin) {
+      reply.header('Vary', 'Origin');
       reply.header('Access-Control-Allow-Origin', allowedOrigin);
+      reply.header('Access-Control-Allow-Credentials', 'true');
       reply.header('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
       reply.header('Access-Control-Allow-Headers', 'Content-Type,Authorization');
     }
 
     return payload;
+  });
+
+  // Protect all write endpoints except /api/auth/*
+  app.addHook('preHandler', async (request, reply) => {
+    if (
+      WRITE_METHODS.has(request.method) &&
+      request.url.startsWith('/api/') &&
+      !request.url.startsWith('/api/auth/')
+    ) {
+      return requireAdmin(request, reply);
+    }
   });
 
   app.setErrorHandler((error, _request, reply) => {
@@ -52,6 +69,7 @@ export function buildApp(options = {}) {
     };
   });
 
+  app.register(authRoutes);
   app.register(calendarRoutes);
   app.register(eventRoutes);
   app.register(subEventRoutes);

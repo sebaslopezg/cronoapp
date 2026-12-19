@@ -1,5 +1,6 @@
 async function request(url, options = {}) {
   const response = await fetch(url, {
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...options.headers,
@@ -15,6 +16,20 @@ async function request(url, options = {}) {
 }
 
 export const apiClient = {
+  getSession() {
+    return request('/api/auth/session');
+  },
+  login(password) {
+    return request('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+  },
+  logout() {
+    return request('/api/auth/logout', {
+      method: 'POST',
+    });
+  },
   getCalendars() {
     return request('/api/calendars');
   },

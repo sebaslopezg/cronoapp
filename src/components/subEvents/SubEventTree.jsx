@@ -10,7 +10,7 @@ import {
   UsersIcon,
 } from '../ui/Icons.jsx';
 
-function SubEventNode({ node, level, accentColor, onAddChild, onEdit, onDelete }) {
+function SubEventNode({ node, level, accentColor, canEdit, onAddChild, onEdit, onDelete }) {
   const [isExpanded, setIsExpanded] = useState(true);
   const hasChildren = Array.isArray(node.children) && node.children.length > 0;
   // Cap visual indentation on mobile so deeply nested trees never overflow horizontally
@@ -64,32 +64,34 @@ function SubEventNode({ node, level, accentColor, onAddChild, onEdit, onDelete }
           ) : null}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
-          <button
-            type="button"
-            onClick={() => onAddChild(node)}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-200"
-          >
-            <PlusIcon className="h-3.5 w-3.5" />
-            Sub-evento
-          </button>
-          <button
-            type="button"
-            onClick={() => onEdit(node)}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
-          >
-            <EditIcon className="h-3.5 w-3.5" />
-            Editar
-          </button>
-          <button
-            type="button"
-            onClick={() => onDelete(node)}
-            className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-red-600 hover:bg-red-50"
-          >
-            <TrashIcon className="h-3.5 w-3.5" />
-            Eliminar
-          </button>
-        </div>
+        {canEdit ? (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+            <button
+              type="button"
+              onClick={() => onAddChild(node)}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-200"
+            >
+              <PlusIcon className="h-3.5 w-3.5" />
+              Sub-evento
+            </button>
+            <button
+              type="button"
+              onClick={() => onEdit(node)}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100"
+            >
+              <EditIcon className="h-3.5 w-3.5" />
+              Editar
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(node)}
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-medium text-red-600 hover:bg-red-50"
+            >
+              <TrashIcon className="h-3.5 w-3.5" />
+              Eliminar
+            </button>
+          </div>
+        ) : null}
       </article>
 
       {hasChildren && isExpanded ? (
@@ -100,6 +102,7 @@ function SubEventNode({ node, level, accentColor, onAddChild, onEdit, onDelete }
               node={child}
               level={level + 1}
               accentColor={accentColor}
+              canEdit={canEdit}
               onAddChild={onAddChild}
               onEdit={onEdit}
               onDelete={onDelete}
@@ -111,7 +114,14 @@ function SubEventNode({ node, level, accentColor, onAddChild, onEdit, onDelete }
   );
 }
 
-export default function SubEventTree({ subEvents, accentColor, onAddChild, onEdit, onDelete }) {
+export default function SubEventTree({
+  subEvents,
+  accentColor,
+  canEdit = true,
+  onAddChild,
+  onEdit,
+  onDelete,
+}) {
   if (!subEvents || subEvents.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-8 text-center">
@@ -131,6 +141,7 @@ export default function SubEventTree({ subEvents, accentColor, onAddChild, onEdi
           node={node}
           level={0}
           accentColor={accentColor}
+          canEdit={canEdit}
           onAddChild={onAddChild}
           onEdit={onEdit}
           onDelete={onDelete}

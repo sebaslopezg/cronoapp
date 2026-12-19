@@ -3,6 +3,7 @@ import { CalendarSettingsIcon } from '../ui/Icons.jsx';
 export default function CalendarFilterBar({
   calendars,
   selectedCalendarIds,
+  canEdit = true,
   onToggleCalendar,
   onSelectAll,
   onOpenManager,
@@ -46,15 +47,17 @@ export default function CalendarFilterBar({
         );
       })}
 
-      <button
-        type="button"
-        onClick={onOpenManager}
-        aria-label="Gestionar calendarios"
-        className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-dashed border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-600 hover:border-slate-400 hover:text-slate-900"
-      >
-        <CalendarSettingsIcon className="h-4 w-4" />
-        Gestionar
-      </button>
+      {canEdit ? (
+        <button
+          type="button"
+          onClick={onOpenManager}
+          aria-label="Gestionar calendarios"
+          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-dashed border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-600 hover:border-slate-400 hover:text-slate-900"
+        >
+          <CalendarSettingsIcon className="h-4 w-4" />
+          Gestionar
+        </button>
+      ) : null}
     </div>
   );
 }
