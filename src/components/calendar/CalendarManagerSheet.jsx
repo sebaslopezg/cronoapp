@@ -63,9 +63,8 @@ export default function CalendarManagerSheet({
             type="text"
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Ej. Ministerio Juvenil, Damas, Conquistadores"
             maxLength={80}
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input"
           />
         </div>
 
@@ -96,9 +95,8 @@ export default function CalendarManagerSheet({
             type="text"
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="Breve nota sobre este calendario"
             maxLength={200}
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input"
           />
         </div>
 
@@ -109,7 +107,7 @@ export default function CalendarManagerSheet({
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full min-h-[44px] rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="bg-primary w-full min-h-[44px] rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-50"
         >
           {isSubmitting ? 'Guardando...' : 'Agregar calendario'}
         </button>

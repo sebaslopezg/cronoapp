@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
+import Select from '../ui/Select.jsx';
 import { PlusIcon, TrashIcon } from '../ui/Icons.jsx';
 
 const PERMISSION_LABELS = {
@@ -186,18 +187,14 @@ export default function UsersRolesSection({
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-2.5">
-                  <select
-                    aria-label={`Rol de ${user.username}`}
-                    value={user.roleId}
-                    onChange={(event) => onUpdateUser(user.id, { roleId: event.target.value })}
-                    className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800"
-                  >
-                    {roles.map((role) => (
-                      <option key={role.id} value={role.id}>
-                        {role.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="min-w-[160px] flex-1">
+                    <Select
+                      value={user.roleId}
+                      onChange={(nextRoleId) => onUpdateUser(user.id, { roleId: nextRoleId })}
+                      ariaLabel={`Rol de ${user.username}`}
+                      options={roles.map((role) => ({ value: role.id, label: role.name }))}
+                    />
+                  </div>
 
                   <button
                     type="button"
@@ -276,8 +273,7 @@ export default function UsersRolesSection({
               required
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              placeholder="Ej. secretario"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900"
+              className="field-input"
             />
           </div>
 
@@ -291,8 +287,7 @@ export default function UsersRolesSection({
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="Mínimo 6 caracteres"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900"
+              className="field-input"
             />
           </div>
 
@@ -300,18 +295,13 @@ export default function UsersRolesSection({
             <label htmlFor="new-user-role" className="mb-1.5 block text-sm font-medium text-slate-700">
               Rol *
             </label>
-            <select
+            <Select
               id="new-user-role"
               value={roleId}
-              onChange={(event) => setRoleId(event.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900"
-            >
-              {roles.map((role) => (
-                <option key={role.id} value={role.id}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
+              onChange={setRoleId}
+              ariaLabel="Rol"
+              options={roles.map((role) => ({ value: role.id, label: role.name }))}
+            />
           </div>
 
           {userError ? (
@@ -344,8 +334,7 @@ export default function UsersRolesSection({
               required
               value={roleName}
               onChange={(event) => setRoleName(event.target.value)}
-              placeholder="Ej. Líder de Ministerio"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900"
+              className="field-input"
             />
           </div>
 
@@ -358,8 +347,7 @@ export default function UsersRolesSection({
               type="text"
               value={roleDescription}
               onChange={(event) => setRoleDescription(event.target.value)}
-              placeholder="Qué puede hacer este rol"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900"
+              className="field-input"
             />
           </div>
 

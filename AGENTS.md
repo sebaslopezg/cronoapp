@@ -36,7 +36,8 @@
    - All variable names, constants, functions, classes, components, hooks, types/interfaces, database tables/columns, API routes/payload keys, folder names, file names, code comments, and Git commit messages **MUST be written in English**.
    - Example: `CalendarEvent`, `subEvents`, `isAllDay`, `GET /api/calendars`, `src/components/EventTimeline.tsx`.
 2. **Spanish for all user-facing frontend text**:
-   - Every visible label, button, heading, navigation item, placeholder, tooltip, empty state, confirmation modal, validation error, toast notification, and date/time formatting (`es` locale) seen by the user in the frontend **MUST be written in Spanish**.
+   - Every visible label, button, heading, navigation item, tooltip, empty state, confirmation modal, validation error, toast notification, and date/time formatting (`es` locale) seen by the user in the frontend **MUST be written in Spanish**.
+   - **No placeholders**: Never add `placeholder` text to `<input>` or `<textarea>` elements; always rely on clear, descriptive Spanish `<label>` elements.
    - Example: `"Agregar sub-evento"`, `"Todo el día"`, `"Encargado"`, `"Guardar cambios"`.
 
 ## 4. Minimal Dependencies Policy

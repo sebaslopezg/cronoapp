@@ -55,8 +55,7 @@ export default function AdminLoginSheet({ isOpen, onClose, onLogin }) {
             autoComplete="username"
             value={username}
             onChange={(event) => setUsername(event.target.value)}
-            placeholder="admin"
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input"
           />
         </div>
 
@@ -70,8 +69,7 @@ export default function AdminLoginSheet({ isOpen, onClose, onLogin }) {
             autoComplete="current-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            placeholder="Ingresa tu contraseña"
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input"
           />
         </div>
 
@@ -82,7 +80,7 @@ export default function AdminLoginSheet({ isOpen, onClose, onLogin }) {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full min-h-[44px] rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="bg-primary w-full min-h-[44px] rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-50"
         >
           {isSubmitting ? 'Verificando...' : 'Ingresar'}
         </button>

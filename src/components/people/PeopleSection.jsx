@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
+import Select from '../ui/Select.jsx';
 import { EditIcon, PlusIcon, TrashIcon } from '../ui/Icons.jsx';
 
 export default function PeopleSection({
@@ -232,8 +233,7 @@ export default function PeopleSection({
               required
               value={fullName}
               onChange={(event) => setFullName(event.target.value)}
-              placeholder="Ej. Hna. Marta Gómez"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input"
             />
           </div>
 
@@ -246,8 +246,7 @@ export default function PeopleSection({
               type="text"
               value={documentNumber}
               onChange={(event) => setDocumentNumber(event.target.value)}
-              placeholder="Obligatorio si luego se convierte en usuario"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input"
             />
           </div>
 
@@ -260,8 +259,7 @@ export default function PeopleSection({
               type="tel"
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
-              placeholder="Ej. +57 300 123 4567"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input"
             />
           </div>
 
@@ -274,8 +272,7 @@ export default function PeopleSection({
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="correo@ejemplo.com"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input"
             />
           </div>
 
@@ -309,8 +306,7 @@ export default function PeopleSection({
               required
               value={convertDoc}
               onChange={(event) => setConvertDoc(event.target.value)}
-              placeholder="Requerido para crear usuario"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input"
             />
           </div>
 
@@ -324,8 +320,7 @@ export default function PeopleSection({
               required
               value={convertUsername}
               onChange={(event) => setConvertUsername(event.target.value)}
-              placeholder="Ej. marta.gomez"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input"
             />
           </div>
 
@@ -339,8 +334,7 @@ export default function PeopleSection({
               required
               value={convertPassword}
               onChange={(event) => setConvertPassword(event.target.value)}
-              placeholder="Mínimo 6 caracteres"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input"
             />
           </div>
 
@@ -348,18 +342,13 @@ export default function PeopleSection({
             <label htmlFor="convert-role" className="mb-1.5 block text-sm font-medium text-slate-700">
               Rol *
             </label>
-            <select
+            <Select
               id="convert-role"
               value={convertRoleId}
-              onChange={(event) => setConvertRoleId(event.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-            >
-              {roles.map((role) => (
-                <option key={role.id} value={role.id}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
+              onChange={setConvertRoleId}
+              ariaLabel="Rol"
+              options={roles.map((role) => ({ value: role.id, label: role.name }))}
+            />
           </div>
 
           {convertError ? (

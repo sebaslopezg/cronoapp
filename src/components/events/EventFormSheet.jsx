@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
+import Select from '../ui/Select.jsx';
 import { toDateKey, toLocalDateTimeInput } from '../../utils/dateFormat.js';
 
 export default function EventFormSheet({
@@ -134,18 +135,17 @@ export default function EventFormSheet({
           <label htmlFor="event-calendar" className="mb-1.5 block text-sm font-medium text-slate-700">
             Calendario
           </label>
-          <select
+          <Select
             id="event-calendar"
             value={calendarId}
-            onChange={(event) => setCalendarId(event.target.value)}
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-          >
-            {calendars.map((calendar) => (
-              <option key={calendar.id} value={calendar.id}>
-                {calendar.name}
-              </option>
-            ))}
-          </select>
+            onChange={setCalendarId}
+            ariaLabel="Calendario"
+            options={calendars.map((calendar) => ({
+              value: calendar.id,
+              label: calendar.name,
+              color: calendar.color,
+            }))}
+          />
         </div>
 
         <div>
@@ -157,9 +157,8 @@ export default function EventFormSheet({
             type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Ej. Culto de Adoración, Campamento Distrital"
             maxLength={160}
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input"
           />
         </div>
 
@@ -172,8 +171,7 @@ export default function EventFormSheet({
             type="text"
             value={assigneesText}
             onChange={(event) => setAssigneesText(event.target.value)}
-            placeholder="Separados por coma o selecciona abajo"
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input"
           />
           {people.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -228,7 +226,7 @@ export default function EventFormSheet({
               type="date"
               value={dateOnlyValue}
               onChange={(event) => setDateOnlyValue(event.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input"
             />
           </div>
         ) : (
@@ -242,7 +240,7 @@ export default function EventFormSheet({
                 type="datetime-local"
                 value={startValue}
                 onChange={(event) => setStartValue(event.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="field-input"
               />
             </div>
             <div>
@@ -254,7 +252,7 @@ export default function EventFormSheet({
                 type="datetime-local"
                 value={endValue}
                 onChange={(event) => setEndValue(event.target.value)}
-                className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="field-input"
               />
             </div>
           </div>
@@ -269,9 +267,8 @@ export default function EventFormSheet({
             type="text"
             value={location}
             onChange={(event) => setLocation(event.target.value)}
-            placeholder="Ej. Templo Principal, Salón de Jóvenes"
             maxLength={160}
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input"
           />
         </div>
 
@@ -284,9 +281,8 @@ export default function EventFormSheet({
             rows={3}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="Notas generales sobre la actividad"
             maxLength={2000}
-            className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input py-2.5"
           />
         </div>
 
@@ -297,7 +293,7 @@ export default function EventFormSheet({
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full min-h-[44px] rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="bg-primary w-full min-h-[44px] rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-50"
         >
           {isSubmitting ? 'Guardando...' : initialEvent ? 'Guardar cambios' : 'Crear evento'}
         </button>

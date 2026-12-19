@@ -102,9 +102,8 @@ export default function SubEventFormSheet({
             type="text"
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            placeholder="Ej. Himno inicial, Oración, Alabanza especial"
             maxLength={160}
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input"
           />
         </div>
 
@@ -118,7 +117,7 @@ export default function SubEventFormSheet({
               type="time"
               value={scheduledTime}
               onChange={(event) => setScheduledTime(event.target.value)}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input px-2.5"
             />
           </div>
           <div>
@@ -132,8 +131,7 @@ export default function SubEventFormSheet({
               max={10080}
               value={minuteOffset}
               onChange={(event) => setMinuteOffset(event.target.value)}
-              placeholder="Ej. 15"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input px-2.5"
             />
           </div>
           <div>
@@ -147,8 +145,7 @@ export default function SubEventFormSheet({
               max={1440}
               value={durationMinutes}
               onChange={(event) => setDurationMinutes(event.target.value)}
-              placeholder="Ej. 10"
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+              className="field-input px-2.5"
             />
           </div>
         </div>
@@ -162,8 +159,7 @@ export default function SubEventFormSheet({
             type="text"
             value={assigneesText}
             onChange={(event) => setAssigneesText(event.target.value)}
-            placeholder="Separados por coma o selecciona abajo"
-            className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input"
           />
           {people.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -207,9 +203,8 @@ export default function SubEventFormSheet({
             rows={3}
             value={comments}
             onChange={(event) => setComments(event.target.value)}
-            placeholder="Indicaciones de sonido, proyección, materiales..."
             maxLength={2000}
-            className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="field-input py-2.5"
           />
         </div>
 
@@ -220,7 +215,7 @@ export default function SubEventFormSheet({
         <button
           type="submit"
           disabled={isSubmitting}
-          className="w-full min-h-[44px] rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+          className="bg-primary w-full min-h-[44px] rounded-xl px-4 text-sm font-semibold text-white disabled:opacity-50"
         >
           {isSubmitting ? 'Guardando...' : initialSubEvent ? 'Guardar cambios' : 'Agregar sub-evento'}
         </button>

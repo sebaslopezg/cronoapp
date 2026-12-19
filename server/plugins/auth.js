@@ -185,7 +185,7 @@ export function getRequiredPermission(method, url) {
   }
 
   if (path.startsWith('/api/people')) {
-    if (method === 'GET') return null;
+    if (method === 'GET') return 'people:read';
     if (method === 'DELETE') return 'people:delete';
     return 'people:write';
   }

@@ -141,6 +141,7 @@ test('Username+password auth, people directory, person-to-user conversion, and R
 
   let createdPersonId = null;
   let createdUserId = null;
+  let createdRoleId = null;
 
   try {
     const unauthRes = await app.inject({
@@ -160,15 +161,19 @@ test('Username+password auth, people directory, person-to-user conversion, and R
     const adminCookie = String(loginRes.headers['set-cookie']).split(';')[0];
     assert.ok(adminCookie.includes('cronoapp_session='));
 
-    // Fetch roles
-    const rolesRes = await app.inject({
-      method: 'GET',
+    // Create a temporary read-only role for RBAC test
+    const createRoleRes = await app.inject({
+      method: 'POST',
       url: '/api/roles',
       headers: { cookie: adminCookie },
+      payload: {
+        name: 'Lector Test',
+        permissions: ['calendars:read', 'events:read'],
+      },
     });
-    assert.equal(rolesRes.statusCode, 200);
-    const viewerRole = rolesRes.json().roles.find((r) => r.slug === 'viewer');
-    assert.ok(viewerRole);
+    assert.equal(createRoleRes.statusCode, 201);
+    const viewerRole = createRoleRes.json().role;
+    createdRoleId = viewerRole.id;
 
     // Create a person without documentNumber
     const personRes = await app.inject({
@@ -248,6 +253,19 @@ test('Username+password auth, people directory, person-to-user conversion, and R
       await app.inject({
         method: 'DELETE',
         url: `/api/people/${createdPersonId}`,
+        headers: { cookie: adminCookie },
+      });
+    }
+    if (createdRoleId) {
+      const loginRes = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'admin', password: 'super-secret-password' },
+      });
+      const adminCookie = String(loginRes.headers['set-cookie']).split(';')[0];
+      await app.inject({
+        method: 'DELETE',
+        url: `/api/roles/${createdRoleId}`,
         headers: { cookie: adminCookie },
       });
     }

@@ -6,15 +6,21 @@ import CalendarManagerSheet from './components/calendar/CalendarManagerSheet.jsx
 import WeekStrip from './components/calendar/WeekStrip.jsx';
 import EventFormSheet from './components/events/EventFormSheet.jsx';
 import PeopleSection from './components/people/PeopleSection.jsx';
+import SettingsSection from './components/settings/SettingsSection.jsx';
 import SubEventFormSheet from './components/subEvents/SubEventFormSheet.jsx';
 import SubEventTree from './components/subEvents/SubEventTree.jsx';
 import UsersRolesSection from './components/users/UsersRolesSection.jsx';
 import {
+  AgendaIcon,
+  BrandLogo,
   ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   EditIcon,
+  LogoutIcon,
   PlusIcon,
+  SettingsIcon,
+  ShieldUsersIcon,
   TrashIcon,
   UsersIcon,
 } from './components/ui/Icons.jsx';
@@ -24,9 +30,11 @@ import {
   getMonthRange,
   toDateKey,
 } from './utils/dateFormat.js';
+import { applyThemeSettings, loadThemeSettings } from './utils/theme.js';
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('agenda'); // 'agenda' | 'people' | 'users'
+  const [theme, setTheme] = useState(() => loadThemeSettings());
+  const [activeTab, setActiveTab] = useState('agenda'); // 'agenda' | 'people' | 'users' | 'settings'
   const [calendars, setCalendars] = useState([]);
   const [people, setPeople] = useState([]);
   const [roles, setRoles] = useState([]);
@@ -35,7 +43,7 @@ export default function App() {
 
   const [authState, setAuthState] = useState({
     authRequired: false,
-    isAuthenticated: true,
+    isAuthenticated: false,
     user: null,
   });
   const [isLoginOpen, setIsLoginOpen] = useState(false);
@@ -59,6 +67,12 @@ export default function App() {
   const [editingSubEvent, setEditingSubEvent] = useState(null);
   const [parentSubEvent, setParentSubEvent] = useState(null);
 
+  useEffect(() => {
+    applyThemeSettings(theme);
+  }, [theme]);
+
+  const isLoggedIn = !authState.authRequired || authState.isAuthenticated;
+
   const hasPermission = useCallback(
     (permission) => {
       if (!authState.authRequired) return true;
@@ -74,9 +88,10 @@ export default function App() {
   const canWriteEvents = hasPermission('events:write');
   const canDeleteEvents = hasPermission('events:delete');
   const canWriteSubEvents = hasPermission('sub_events:write');
+  const canViewPeople = isLoggedIn && hasPermission('people:read');
   const canWritePeople = hasPermission('people:write');
   const canDeletePeople = hasPermission('people:delete');
-  const canManageUsers = hasPermission('users:manage');
+  const canManageUsers = isLoggedIn && hasPermission('users:manage');
 
   const loadCalendars = useCallback(async () => {
     const data = await apiClient.getCalendars();
@@ -122,7 +137,7 @@ export default function App() {
     setIsLoading(true);
     setErrorMessage('');
 
-    Promise.all([apiClient.getSession(), loadCalendars(), loadPeople(), loadEvents()])
+    Promise.all([apiClient.getSession(), loadCalendars(), loadEvents()])
       .then(([session]) => {
         if (isMounted && session) {
           setAuthState(session);
@@ -140,7 +155,16 @@ export default function App() {
     return () => {
       isMounted = false;
     };
-  }, [loadCalendars, loadPeople, loadEvents]);
+  }, [loadCalendars, loadEvents]);
+
+  useEffect(() => {
+    if (canViewPeople) {
+      loadPeople().catch(() => {});
+    } else {
+      setPeople([]);
+      if (activeTab === 'people') setActiveTab('agenda');
+    }
+  }, [canViewPeople, loadPeople, activeTab]);
 
   useEffect(() => {
     if (canManageUsers) {
@@ -148,8 +172,9 @@ export default function App() {
     } else {
       setRoles([]);
       setUsers([]);
+      if (activeTab === 'users') setActiveTab('agenda');
     }
-  }, [canManageUsers, loadUsersAndRoles]);
+  }, [canManageUsers, loadUsersAndRoles, activeTab]);
 
   const eventDateKeys = useMemo(() => {
     const keys = new Set();
@@ -195,7 +220,9 @@ export default function App() {
       isAuthenticated: false,
       user: null,
     }));
-    if (activeTab === 'users') setActiveTab('agenda');
+    if (activeTab === 'people' || activeTab === 'users') {
+      setActiveTab('agenda');
+    }
   }
 
   async function handleCreateCalendar(payload) {
@@ -207,9 +234,14 @@ export default function App() {
     const confirmed = window.confirm(`¿Eliminar o archivar el calendario "${calendar.name}"?`);
     if (!confirmed) return;
 
-    await apiClient.deleteCalendar(calendar.id);
-    setSelectedCalendarIds((prev) => prev.filter((id) => id !== calendar.id));
-    await Promise.all([loadCalendars(), loadEvents()]);
+    try {
+      setErrorMessage('');
+      await apiClient.deleteCalendar(calendar.id);
+      setSelectedCalendarIds((prev) => prev.filter((id) => id !== calendar.id));
+      await Promise.all([loadCalendars(), loadEvents()]);
+    } catch (error) {
+      setErrorMessage(error.message || 'No se pudo eliminar el calendario.');
+    }
   }
 
   async function handleSaveEvent(payload) {
@@ -233,9 +265,14 @@ export default function App() {
     );
     if (!confirmed) return;
 
-    await apiClient.deleteEvent(eventToDelete.id);
-    setActiveEvent(null);
-    await loadEvents();
+    try {
+      setErrorMessage('');
+      await apiClient.deleteEvent(eventToDelete.id);
+      setActiveEvent(null);
+      await loadEvents();
+    } catch (error) {
+      setErrorMessage(error.message || 'No se pudo eliminar el evento.');
+    }
   }
 
   async function handleSaveSubEvent(payload) {
@@ -256,52 +293,77 @@ export default function App() {
     );
     if (!confirmed) return;
 
-    await apiClient.deleteSubEvent(subEvent.id);
-    await Promise.all([loadEventDetail(activeEvent.id), loadEvents()]);
+    try {
+      setErrorMessage('');
+      await apiClient.deleteSubEvent(subEvent.id);
+      await Promise.all([loadEventDetail(activeEvent.id), loadEvents()]);
+    } catch (error) {
+      setErrorMessage(error.message || 'No se pudo eliminar el sub-evento.');
+    }
   }
 
   async function handleDeletePerson(person) {
     const confirmed = window.confirm(`¿Eliminar a "${person.fullName}" del directorio?`);
     if (!confirmed) return;
-    await apiClient.deletePerson(person.id);
-    await loadPeople();
+    try {
+      setErrorMessage('');
+      await apiClient.deletePerson(person.id);
+      await loadPeople();
+    } catch (error) {
+      setErrorMessage(error.message || 'No se pudo eliminar la persona.');
+    }
   }
 
   async function handleDeleteUser(user) {
     const confirmed = window.confirm(`¿Eliminar al usuario "@${user.username}"?`);
     if (!confirmed) return;
-    await apiClient.deleteUser(user.id);
-    await Promise.all([loadUsersAndRoles(), loadPeople()]);
+    try {
+      setErrorMessage('');
+      await apiClient.deleteUser(user.id);
+      await Promise.all([loadUsersAndRoles(), loadPeople()]);
+    } catch (error) {
+      setErrorMessage(error.message || 'No se pudo eliminar el usuario.');
+    }
   }
 
   async function handleDeleteRole(role) {
     const confirmed = window.confirm(`¿Eliminar el rol "${role.name}"?`);
     if (!confirmed) return;
-    await apiClient.deleteRole(role.id);
-    await loadUsersAndRoles();
+    try {
+      setErrorMessage('');
+      await apiClient.deleteRole(role.id);
+      await loadUsersAndRoles();
+    } catch (error) {
+      setErrorMessage(error.message || 'No se pudo eliminar el rol.');
+    }
   }
 
   return (
-    <div className="min-h-dvh bg-slate-50 pb-28 text-slate-900">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div className="min-h-dvh bg-slate-50 pb-28 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3">
           {activeEvent ? (
             <button
               type="button"
               onClick={() => setActiveEvent(null)}
-              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl pr-3 text-sm font-semibold text-slate-800 hover:text-slate-950"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl pr-3 text-sm font-semibold text-slate-800 hover:text-slate-950 dark:text-slate-200"
             >
               <ChevronLeftIcon />
               Volver a la agenda
             </button>
           ) : (
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-slate-900">CronoApp</h1>
-              <p className="text-xs text-slate-500">
-                {authState.user
-                  ? `@${authState.user.username} · ${authState.user.roleName}`
-                  : 'Cronogramas de la iglesia'}
-              </p>
+            <div className="flex items-center gap-2.5">
+              <BrandLogo className="h-9 w-9 shrink-0" />
+              <div>
+                <h1 className="text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                  CronoApp
+                </h1>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {authState.user
+                    ? `@${authState.user.username} · ${authState.user.roleName}`
+                    : 'Cronogramas de la iglesia'}
+                </p>
+              </div>
             </div>
           )}
 
@@ -312,15 +374,17 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="min-h-[36px] rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    aria-label="Cerrar sesión"
+                    title="Cerrar sesión"
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
-                    Salir
+                    <LogoutIcon className="h-5 w-5" />
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => setIsLoginOpen(true)}
-                    className="min-h-[36px] rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                    className="bg-primary min-h-[36px] rounded-xl px-3 text-xs font-semibold text-white"
                   >
                     Ingresar
                   </button>
@@ -328,12 +392,14 @@ export default function App() {
               ) : null}
 
               {activeTab === 'agenda' ? (
-                <div className="inline-flex rounded-xl bg-slate-100 p-1">
+                <div className="inline-flex rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
                   <button
                     type="button"
                     onClick={() => setViewMode('day')}
                     className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
-                      viewMode === 'day' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                      viewMode === 'day'
+                        ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     Día
@@ -342,7 +408,9 @@ export default function App() {
                     type="button"
                     onClick={() => setViewMode('month')}
                     className={`min-h-[36px] rounded-lg px-3 text-xs font-semibold transition ${
-                      viewMode === 'month' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                      viewMode === 'month'
+                        ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
+                        : 'text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     Mes
@@ -356,14 +424,14 @@ export default function App() {
 
       <main className="mx-auto max-w-2xl px-4 pt-4">
         {errorMessage ? (
-          <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="mb-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/60 dark:text-red-300">
             {errorMessage}
           </div>
         ) : null}
 
         {activeEvent ? (
           <section aria-label="Detalle del evento" className="space-y-4">
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-start justify-between gap-2">
                 <span
                   className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold text-white"
@@ -382,7 +450,7 @@ export default function App() {
                           setIsEventFormOpen(true);
                         }}
                         aria-label="Editar evento"
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                       >
                         <EditIcon />
                       </button>
@@ -392,7 +460,7 @@ export default function App() {
                         type="button"
                         onClick={() => handleDeleteEvent(activeEvent)}
                         aria-label="Eliminar evento"
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50"
                       >
                         <TrashIcon />
                       </button>
@@ -401,9 +469,11 @@ export default function App() {
                 ) : null}
               </div>
 
-              <h2 className="mt-3 text-xl font-bold text-slate-900">{activeEvent.title}</h2>
+              <h2 className="mt-3 text-xl font-bold text-slate-900 dark:text-slate-100">
+                {activeEvent.title}
+              </h2>
 
-              <div className="mt-2.5 space-y-1.5 text-sm text-slate-600">
+              <div className="mt-2.5 space-y-1.5 text-sm text-slate-600 dark:text-slate-300">
                 <p className="flex items-center gap-2">
                   <ClockIcon className="h-4 w-4 shrink-0 text-slate-400" />
                   <span>
@@ -420,14 +490,14 @@ export default function App() {
                 ) : null}
 
                 {activeEvent.location ? (
-                  <p className="text-xs font-medium text-slate-500">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                     Lugar: {activeEvent.location}
                   </p>
                 ) : null}
               </div>
 
               {activeEvent.description ? (
-                <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                <p className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                   {activeEvent.description}
                 </p>
               ) : null}
@@ -435,7 +505,7 @@ export default function App() {
 
             <div>
               <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
                   Cronograma de sub-eventos ({activeEvent.subEventCount ?? 0})
                 </h3>
                 {canWriteSubEvents ? (
@@ -446,7 +516,7 @@ export default function App() {
                       setParentSubEvent(null);
                       setIsSubEventFormOpen(true);
                     }}
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
+                    className="bg-primary inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white"
                   >
                     <PlusIcon className="h-4 w-4" />
                     Agregar sub-evento
@@ -476,7 +546,7 @@ export default function App() {
               )}
             </div>
           </section>
-        ) : activeTab === 'people' ? (
+        ) : activeTab === 'people' && canViewPeople ? (
           <PeopleSection
             people={people}
             roles={roles}
@@ -517,6 +587,8 @@ export default function App() {
             }}
             onDeleteRole={handleDeleteRole}
           />
+        ) : activeTab === 'settings' ? (
+          <SettingsSection theme={theme} onChangeTheme={setTheme} />
         ) : (
           <div className="space-y-4">
             <CalendarFilterBar
@@ -538,12 +610,12 @@ export default function App() {
 
             <section aria-label="Lista de eventos">
               <div className="mb-2.5 flex items-center justify-between">
-                <h2 className="text-sm font-bold text-slate-800">
+                <h2 className="text-sm font-bold text-slate-800 dark:text-slate-200">
                   {viewMode === 'day'
                     ? formatDayHeading(selectedDate)
                     : 'Todos los eventos del mes'}
                 </h2>
-                <span className="text-xs font-medium text-slate-500">
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                   {visibleEvents.length}{' '}
                   {visibleEvents.length === 1 ? 'actividad' : 'actividades'}
                 </span>
@@ -552,11 +624,11 @@ export default function App() {
               {isLoading ? (
                 <p className="py-10 text-center text-sm text-slate-500">Cargando actividades...</p>
               ) : visibleEvents.length === 0 ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center">
-                  <p className="text-sm font-semibold text-slate-700">
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
+                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
                     No hay actividades programadas
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                     Toca el botón &ldquo;+&rdquo; para crear un evento y detallar sus sub-eventos.
                   </p>
                 </div>
@@ -567,7 +639,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => loadEventDetail(item.id)}
-                        className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-2xs transition hover:border-slate-300 active:scale-[0.99]"
+                        className="flex w-full items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-2xs transition hover:border-slate-300 active:scale-[0.99] dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700"
                       >
                         <span
                           className="h-12 w-1.5 shrink-0 rounded-full"
@@ -575,23 +647,23 @@ export default function App() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-semibold text-slate-500">
+                            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
                               {item.calendarName}
                             </span>
-                            <span className="text-xs text-slate-300">•</span>
-                            <span className="text-xs font-medium text-slate-600">
+                            <span className="text-xs text-slate-300 dark:text-slate-600">•</span>
+                            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                               {formatTimeRange(item.startAt, item.endAt, item.isAllDay)}
                             </span>
                           </div>
-                          <p className="mt-0.5 truncate text-base font-bold text-slate-900">
+                          <p className="mt-0.5 truncate text-base font-bold text-slate-900 dark:text-slate-100">
                             {item.title}
                           </p>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                             {item.assignees && item.assignees.length > 0 ? (
                               <span className="truncate">{item.assignees.join(', ')}</span>
                             ) : null}
                             {item.subEventCount > 0 ? (
-                              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                              <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                                 {item.subEventCount}{' '}
                                 {item.subEventCount === 1 ? 'sub-evento' : 'sub-eventos'}
                               </span>
@@ -617,7 +689,7 @@ export default function App() {
             setIsEventFormOpen(true);
           }}
           aria-label="Crear nuevo evento"
-          className="fixed right-5 bottom-20 z-30 inline-flex h-14 w-14 items-center justify-center rounded-full bg-slate-900 text-white shadow-lg transition hover:bg-slate-800 active:scale-95"
+          className="bg-primary fixed right-5 bottom-20 z-30 inline-flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg transition active:scale-95"
         >
           <PlusIcon className="h-6 w-6" />
         </button>
@@ -626,38 +698,64 @@ export default function App() {
       {!activeEvent ? (
         <nav
           aria-label="Navegación principal"
-          className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur"
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur dark:border-slate-800 dark:bg-slate-900/95"
         >
           <div className="mx-auto flex max-w-2xl items-center justify-around px-2 py-1.5">
             <button
               type="button"
               onClick={() => setActiveTab('agenda')}
-              className={`flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-xl text-xs font-semibold ${
-                activeTab === 'agenda' ? 'text-slate-950' : 'text-slate-400'
+              className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
+                activeTab === 'agenda'
+                  ? 'text-primary bg-primary-soft'
+                  : 'text-slate-500 dark:text-slate-400'
               }`}
             >
-              Agenda
+              <AgendaIcon className="h-5 w-5" />
+              <span>Agenda</span>
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('people')}
-              className={`flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-xl text-xs font-semibold ${
-                activeTab === 'people' ? 'text-slate-950' : 'text-slate-400'
-              }`}
-            >
-              Personas
-            </button>
+
+            {canViewPeople ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab('people')}
+                className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
+                  activeTab === 'people'
+                    ? 'text-primary bg-primary-soft'
+                    : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                <UsersIcon className="h-5 w-5" />
+                <span>Personas</span>
+              </button>
+            ) : null}
+
             {canManageUsers ? (
               <button
                 type="button"
                 onClick={() => setActiveTab('users')}
-                className={`flex min-h-[44px] flex-1 flex-col items-center justify-center rounded-xl text-xs font-semibold ${
-                  activeTab === 'users' ? 'text-slate-950' : 'text-slate-400'
+                className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
+                  activeTab === 'users'
+                    ? 'text-primary bg-primary-soft'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
-                Usuarios
+                <ShieldUsersIcon className="h-5 w-5" />
+                <span>Usuarios</span>
               </button>
             ) : null}
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
+                activeTab === 'settings'
+                  ? 'text-primary bg-primary-soft'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              <SettingsIcon className="h-5 w-5" />
+              <span>Ajustes</span>
+            </button>
           </div>
         </nav>
       ) : null}
