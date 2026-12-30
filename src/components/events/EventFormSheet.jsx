@@ -5,6 +5,7 @@ import DatePicker from '../ui/DatePicker.jsx';
 import LocationPicker from '../ui/LocationPicker.jsx';
 import Select from '../ui/Select.jsx';
 import TimePicker from '../ui/TimePicker.jsx';
+import { getAssigneeGroupIds } from '../../utils/assignees.js';
 import { toDateKey } from '../../utils/dateFormat.js';
 
 function toTimeString(isoString) {
@@ -20,6 +21,7 @@ export default function EventFormSheet({
   templates = [],
   people = [],
   users = [],
+  groups = [],
   locations = [],
   timeFormat = '12h',
   initialEvent,
@@ -33,6 +35,7 @@ export default function EventFormSheet({
   const [calendarId, setCalendarId] = useState('');
   const [title, setTitle] = useState('');
   const [assignees, setAssignees] = useState([]);
+  const [assigneeGroupIds, setAssigneeGroupIds] = useState([]);
   const [isAllDay, setIsAllDay] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [startTime, setStartTime] = useState('09:00');
@@ -53,6 +56,7 @@ export default function EventFormSheet({
       setCalendarId(initialEvent.calendarId);
       setTitle(initialEvent.title);
       setAssignees(initialEvent.assignees || []);
+      setAssigneeGroupIds(getAssigneeGroupIds(initialEvent));
       setIsAllDay(Boolean(initialEvent.isAllDay));
       setStartDate(toDateKey(initialEvent.startAt));
       setStartTime(toTimeString(initialEvent.startAt));
@@ -68,6 +72,7 @@ export default function EventFormSheet({
       setCalendarId(calendars[0]?.id || '');
       setTitle('');
       setAssignees([]);
+      setAssigneeGroupIds([]);
       setIsAllDay(false);
       setStartDate(dateStr);
       setStartTime('09:00');
@@ -89,6 +94,7 @@ export default function EventFormSheet({
     if (tpl.calendarId) setCalendarId(tpl.calendarId);
     setTitle(tpl.title || '');
     setAssignees(tpl.assignees || []);
+    setAssigneeGroupIds(getAssigneeGroupIds(tpl));
     setIsAllDay(Boolean(tpl.isAllDay));
     setStartTime(tpl.defaultStartTime || '09:00');
     setEndTime(tpl.defaultEndTime || '11:00');
@@ -142,6 +148,7 @@ export default function EventFormSheet({
         calendarId,
         title: title.trim(),
         assignees,
+        assigneeGroupIds,
         isAllDay,
         startAt,
         endAt,
@@ -236,9 +243,12 @@ export default function EventFormSheet({
           <AssigneePicker
             id="event-assignees"
             selectedNames={assignees}
+            selectedGroupIds={assigneeGroupIds}
             people={people}
             users={users}
+            groups={groups}
             onChange={setAssignees}
+            onChangeGroups={setAssigneeGroupIds}
           />
         </div>
 

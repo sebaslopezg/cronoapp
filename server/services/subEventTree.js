@@ -24,6 +24,8 @@ export function mapEventRow(row) {
     description: row.description ?? null,
     location: row.location ?? null,
     assignees: Array.isArray(row.assignees) ? row.assignees : [],
+    assigneeGroupIds: Array.isArray(row.assignee_group_ids) ? row.assignee_group_ids : [],
+    assigneeGroups: Array.isArray(row.assignee_groups) ? row.assignee_groups : [],
     isAllDay: row.is_all_day,
     startAt: row.start_at,
     endAt: row.end_at,

@@ -102,6 +102,18 @@ export const apiClient = {
       body: JSON.stringify(payload),
     });
   },
+  getPersonGroups() {
+    return request('/api/person-groups');
+  },
+  createPersonGroup(payload) {
+    return request('/api/person-groups', { method: 'POST', body: JSON.stringify(payload) });
+  },
+  updatePersonGroup(id, payload) {
+    return request(`/api/person-groups/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  },
+  deletePersonGroup(id) {
+    return request(`/api/person-groups/${id}`, { method: 'DELETE' });
+  },
   getRoles() {
     return request('/api/roles');
   },

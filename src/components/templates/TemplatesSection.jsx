@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getAssigneeDisplayList } from '../../utils/assignees.js';
 import { formatTimeValue, toDateKey } from '../../utils/dateFormat.js';
 import AssigneePicker from '../ui/AssigneePicker.jsx';
 import BottomSheet from '../ui/BottomSheet.jsx';
@@ -50,6 +51,7 @@ export default function TemplatesSection({
   calendars,
   people,
   users,
+  groups = [],
   locations,
   timeFormat,
   canWrite,
@@ -66,6 +68,7 @@ export default function TemplatesSection({
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
   const [assignees, setAssignees] = useState([]);
+  const [assigneeGroupIds, setAssigneeGroupIds] = useState([]);
   const [isAllDay, setIsAllDay] = useState(false);
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('11:00');
@@ -94,6 +97,7 @@ export default function TemplatesSection({
     setTitle('');
     setLocation('');
     setAssignees([]);
+    setAssigneeGroupIds([]);
     setIsAllDay(false);
     setStartTime('09:00');
     setEndTime('11:00');
@@ -127,6 +131,7 @@ export default function TemplatesSection({
         title: title.trim(),
         location: location || null,
         assignees,
+        assigneeGroupIds,
         isAllDay,
         defaultStartTime: startTime || '09:00',
         defaultEndTime: endTime || '11:00',
@@ -325,6 +330,11 @@ export default function TemplatesSection({
                     {tpl.name}
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400">{tpl.title}</p>
+                  {getAssigneeDisplayList(tpl).length > 0 ? (
+                    <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                      Encargados: {getAssigneeDisplayList(tpl).join(', ')}
+                    </p>
+                  ) : null}
                   {tpl.subEvents && tpl.subEvents.length > 0 ? (
                     <span className="mt-1.5 inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       Incluye {tpl.subEvents.length}{' '}
@@ -434,9 +444,12 @@ export default function TemplatesSection({
             <AssigneePicker
               id="tpl-assignees"
               selectedNames={assignees}
+              selectedGroupIds={assigneeGroupIds}
               people={people}
               users={users}
+              groups={groups}
               onChange={setAssignees}
+              onChangeGroups={setAssigneeGroupIds}
             />
           </div>
 

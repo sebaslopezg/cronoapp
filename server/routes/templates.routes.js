@@ -1,6 +1,18 @@
 import { getPool } from '../config/database.js';
+import {
+  findMissingGroupIds,
+  loadAssigneeGroups,
+  sanitizeGroupIds,
+} from '../services/assigneeGroups.js';
 import { MAX_SUB_EVENT_DEPTH, mapEventRow } from '../services/subEventTree.js';
 import { idParamSchema, timePattern, uuidPattern } from '../schemas/common.js';
+
+const assigneeGroupIdsSchema = {
+  type: 'array',
+  maxItems: 30,
+  uniqueItems: true,
+  items: { type: 'string', pattern: uuidPattern },
+};
 
 function mapTemplateRow(row) {
   return {
@@ -13,6 +25,8 @@ function mapTemplateRow(row) {
     description: row.description ?? null,
     location: row.location ?? null,
     assignees: Array.isArray(row.assignees) ? row.assignees : [],
+    assigneeGroupIds: Array.isArray(row.assignee_group_ids) ? row.assignee_group_ids : [],
+    assigneeGroups: Array.isArray(row.assignee_groups) ? row.assignee_groups : [],
     isAllDay: row.is_all_day,
     defaultStartTime: row.default_start_time ? String(row.default_start_time).slice(0, 5) : '09:00',
     defaultEndTime: row.default_end_time ? String(row.default_end_time).slice(0, 5) : '11:00',
@@ -78,7 +92,12 @@ export async function templatesRoutes(app) {
   app.get('/api/templates', async () => {
     const pool = getPool();
     const { rows } = await pool.query(
-      `SELECT t.*, c.name AS calendar_name, c.color AS calendar_color
+      `SELECT t.*, c.name AS calendar_name, c.color AS calendar_color,
+              (
+                SELECT COALESCE(json_agg(json_build_object('id', g.id, 'name', g.name) ORDER BY g.name ASC), '[]'::json)
+                FROM person_groups g
+                WHERE g.id = ANY(t.assignee_group_ids)
+              ) AS assignee_groups
        FROM event_templates t
        LEFT JOIN calendars c ON c.id = t.calendar_id
        ORDER BY t.name ASC`,
@@ -100,6 +119,7 @@ export async function templatesRoutes(app) {
             description: { type: ['string', 'null'], maxLength: 2000 },
             location: { type: ['string', 'null'], maxLength: 160 },
             assignees: { type: 'array', maxItems: 30, items: { type: 'string' } },
+            assigneeGroupIds: assigneeGroupIdsSchema,
             isAllDay: { type: 'boolean' },
             defaultStartTime: { type: ['string', 'null'], pattern: timePattern },
             defaultEndTime: { type: ['string', 'null'], pattern: timePattern },
@@ -118,6 +138,7 @@ export async function templatesRoutes(app) {
         description = null,
         location = null,
         assignees = [],
+        assigneeGroupIds = [],
         isAllDay = false,
         defaultStartTime = '09:00',
         defaultEndTime = '11:00',
@@ -125,14 +146,19 @@ export async function templatesRoutes(app) {
       } = request.body;
 
       const cleanAssignees = assignees.map((a) => String(a).trim()).filter(Boolean);
+      const cleanAssigneeGroupIds = sanitizeGroupIds(assigneeGroupIds);
+      const missingGroupIds = await findMissingGroupIds(pool, cleanAssigneeGroupIds);
+      if (missingGroupIds.length > 0) {
+        return reply.code(400).send({ error: 'One or more assignee groups do not exist' });
+      }
       const cleanSubEvents = sanitizeSubEventNodes(subEvents);
 
       const { rows } = await pool.query(
         `INSERT INTO event_templates (
-           name, calendar_id, title, description, location, assignees,
+           name, calendar_id, title, description, location, assignees, assignee_group_ids,
            is_all_day, default_start_time, default_end_time, sub_events
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::uuid[], $8, $9, $10, $11::jsonb)
          RETURNING *`,
         [
           name.trim(),
@@ -141,6 +167,7 @@ export async function templatesRoutes(app) {
           description?.trim() || null,
           location?.trim() || null,
           cleanAssignees,
+          cleanAssigneeGroupIds,
           isAllDay,
           defaultStartTime || '09:00',
           defaultEndTime || '11:00',
@@ -148,7 +175,9 @@ export async function templatesRoutes(app) {
         ],
       );
 
-      return reply.code(201).send({ template: mapTemplateRow(rows[0]) });
+      const createdTemplate = rows[0];
+      createdTemplate.assignee_groups = await loadAssigneeGroups(pool, cleanAssigneeGroupIds);
+      return reply.code(201).send({ template: mapTemplateRow(createdTemplate) });
     },
   );
 
@@ -167,6 +196,7 @@ export async function templatesRoutes(app) {
             description: { type: ['string', 'null'], maxLength: 2000 },
             location: { type: ['string', 'null'], maxLength: 160 },
             assignees: { type: 'array', maxItems: 30, items: { type: 'string' } },
+            assigneeGroupIds: assigneeGroupIdsSchema,
             isAllDay: { type: 'boolean' },
             defaultStartTime: { type: ['string', 'null'], pattern: timePattern },
             defaultEndTime: { type: ['string', 'null'], pattern: timePattern },
@@ -201,6 +231,14 @@ export async function templatesRoutes(app) {
           request.body.assignees.map((a) => String(a).trim()).filter(Boolean),
         );
       }
+      if (request.body.assigneeGroupIds !== undefined) {
+        const cleanAssigneeGroupIds = sanitizeGroupIds(request.body.assigneeGroupIds);
+        const missingGroupIds = await findMissingGroupIds(pool, cleanAssigneeGroupIds);
+        if (missingGroupIds.length > 0) {
+          return reply.code(400).send({ error: 'One or more assignee groups do not exist' });
+        }
+        pushField('assignee_group_ids', cleanAssigneeGroupIds, '::uuid[]');
+      }
       if (request.body.isAllDay !== undefined) pushField('is_all_day', request.body.isAllDay);
       if (request.body.defaultStartTime !== undefined) {
         pushField('default_start_time', request.body.defaultStartTime || '09:00');
@@ -220,7 +258,12 @@ export async function templatesRoutes(app) {
       if (rows.length === 0) {
         return reply.code(404).send({ error: 'Template not found' });
       }
-      return { template: mapTemplateRow(rows[0]) };
+      const updatedTemplate = rows[0];
+      updatedTemplate.assignee_groups = await loadAssigneeGroups(
+        pool,
+        updatedTemplate.assignee_group_ids,
+      );
+      return { template: mapTemplateRow(updatedTemplate) };
     },
   );
 
@@ -296,9 +339,10 @@ export async function templatesRoutes(app) {
         await client.query('BEGIN');
         const eventRes = await client.query(
           `INSERT INTO events (
-             calendar_id, title, description, location, assignees, is_all_day, start_at, end_at
+             calendar_id, title, description, location, assignees, assignee_group_ids,
+             is_all_day, start_at, end_at
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7, $8, $9)
            RETURNING *`,
           [
             resolvedCalendarId,
@@ -306,6 +350,7 @@ export async function templatesRoutes(app) {
             tpl.description,
             tpl.location,
             tpl.assignees || [],
+            tpl.assignee_group_ids || [],
             tpl.is_all_day,
             startAt,
             endAt,
@@ -313,6 +358,10 @@ export async function templatesRoutes(app) {
         );
 
         const createdEvent = eventRes.rows[0];
+        createdEvent.assignee_groups = await loadAssigneeGroups(
+          client,
+          createdEvent.assignee_group_ids,
+        );
         const subNodes = Array.isArray(tpl.sub_events) ? tpl.sub_events : [];
         if (subNodes.length > 0) {
           await insertSubEventNodes(client, createdEvent.id, null, subNodes);

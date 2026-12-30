@@ -2,9 +2,11 @@ import { useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
 import { EditIcon, PlusIcon, TrashIcon } from '../ui/Icons.jsx';
 import Select from '../ui/Select.jsx';
+import PersonGroupsSection from './PersonGroupsSection.jsx';
 
 export default function PeopleSection({
   people,
+  groups = [],
   roles,
   canWrite,
   canDelete,
@@ -13,7 +15,11 @@ export default function PeopleSection({
   onUpdatePerson,
   onDeletePerson,
   onConvertToUser,
+  onCreateGroup,
+  onUpdateGroup,
+  onDeleteGroup,
 }) {
+  const [subTab, setSubTab] = useState('directory'); // 'directory' | 'groups'
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingPerson, setEditingPerson] = useState(null);
   const [fullName, setFullName] = useState('');
@@ -127,29 +133,74 @@ export default function PeopleSection({
   }
 
   return (
-    <section aria-label="Directorio de personas" className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
-            Personas (Encargados)
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Registra encargados de actividades y conviértelos en usuarios si lo necesitas.
-          </p>
-        </div>
-        {canWrite ? (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="bg-primary inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white"
-          >
-            <PlusIcon className="h-4 w-4" />
-            Nueva persona
-          </button>
-        ) : null}
+    <section aria-label="Personas" className="space-y-4">
+      <div>
+        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Personas</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Registra encargados de actividades y conviértelos en usuarios si lo necesitas.
+        </p>
       </div>
 
-      {people.length === 0 ? (
+      <div
+        role="group"
+        aria-label="Secciones de personas"
+        className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
+      >
+        <button
+          type="button"
+          aria-pressed={subTab === 'directory'}
+          onClick={() => setSubTab('directory')}
+          className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition ${
+            subTab === 'directory'
+              ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          Directorio ({people.length})
+        </button>
+        <button
+          type="button"
+          aria-pressed={subTab === 'groups'}
+          onClick={() => setSubTab('groups')}
+          className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition ${
+            subTab === 'groups'
+              ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          Grupos de personas ({groups.length})
+        </button>
+      </div>
+
+      {subTab === 'groups' ? (
+        <PersonGroupsSection
+          groups={groups}
+          people={people}
+          canWrite={canWrite}
+          canDelete={canDelete}
+          onCreateGroup={onCreateGroup}
+          onUpdateGroup={onUpdateGroup}
+          onDeleteGroup={onDeleteGroup}
+        />
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              Directorio de personas ({people.length})
+            </h3>
+            {canWrite ? (
+              <button
+                type="button"
+                onClick={openCreate}
+                className="bg-primary inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-white"
+              >
+                <PlusIcon className="h-4 w-4" />
+                Nueva persona
+              </button>
+            ) : null}
+          </div>
+
+          {people.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
             No hay personas registradas
@@ -397,6 +448,8 @@ export default function PeopleSection({
           </button>
         </form>
       </BottomSheet>
+        </>
+      )}
     </section>
   );
 }

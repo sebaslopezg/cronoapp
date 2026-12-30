@@ -12,9 +12,9 @@ const PERMISSION_LABELS = {
   'events:delete': 'Eliminar eventos',
   'sub_events:write': 'Crear y editar sub-eventos',
   'sub_events:delete': 'Eliminar sub-eventos',
-  'people:read': 'Ver personas',
-  'people:write': 'Crear y editar personas',
-  'people:delete': 'Eliminar personas',
+  'people:read': 'Ver personas y grupos',
+  'people:write': 'Crear y editar personas y grupos',
+  'people:delete': 'Eliminar personas y grupos',
   'users:manage': 'Administrar usuarios y roles',
 };
 

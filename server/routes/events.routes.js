@@ -1,5 +1,10 @@
 import { getPool } from '../config/database.js';
 import {
+  findMissingGroupIds,
+  loadAssigneeGroups,
+  sanitizeGroupIds,
+} from '../services/assigneeGroups.js';
+import {
   MAX_SUB_EVENT_DEPTH,
   buildSubEventTree,
   mapEventRow,
@@ -12,6 +17,19 @@ function sanitizeAssignees(assignees) {
   if (!Array.isArray(assignees)) return [];
   return assignees.map((item) => String(item).trim()).filter(Boolean);
 }
+
+const assigneeGroupIdsSchema = {
+  type: 'array',
+  maxItems: 30,
+  uniqueItems: true,
+  items: { type: 'string', pattern: uuidPattern },
+};
+
+const assigneeGroupsSelect = `(
+  SELECT COALESCE(json_agg(json_build_object('id', g.id, 'name', g.name) ORDER BY g.name ASC), '[]'::json)
+  FROM person_groups g
+  WHERE g.id = ANY(e.assignee_group_ids)
+) AS assignee_groups`;
 
 export async function eventRoutes(app) {
   app.get(
@@ -67,6 +85,7 @@ export async function eventRoutes(app) {
            e.*,
            c.name AS calendar_name,
            c.color AS calendar_color,
+           ${assigneeGroupsSelect},
            COUNT(se.id)::int AS sub_event_count
          FROM events e
          JOIN calendars c ON c.id = e.calendar_id
@@ -93,7 +112,8 @@ export async function eventRoutes(app) {
       const { id } = request.params;
 
       const eventResult = await pool.query(
-        `SELECT e.*, c.name AS calendar_name, c.color AS calendar_color
+        `SELECT e.*, c.name AS calendar_name, c.color AS calendar_color,
+                ${assigneeGroupsSelect}
          FROM events e
          JOIN calendars c ON c.id = e.calendar_id
          WHERE e.id = $1`,
@@ -146,6 +166,7 @@ export async function eventRoutes(app) {
               maxItems: 30,
               items: { type: 'string', minLength: 1, maxLength: 100 },
             },
+            assigneeGroupIds: assigneeGroupIdsSchema,
             isAllDay: { type: 'boolean' },
             startAt: { type: 'string', format: 'date-time' },
             endAt: { type: 'string', format: 'date-time' },
@@ -163,6 +184,7 @@ export async function eventRoutes(app) {
         description = null,
         location = null,
         assignees = [],
+        assigneeGroupIds = [],
         isAllDay = false,
         startAt,
         endAt,
@@ -180,14 +202,21 @@ export async function eventRoutes(app) {
         return reply.code(404).send({ error: 'Calendar not found' });
       }
 
+      const cleanAssigneeGroupIds = sanitizeGroupIds(assigneeGroupIds);
+      const missingGroupIds = await findMissingGroupIds(pool, cleanAssigneeGroupIds);
+      if (missingGroupIds.length > 0) {
+        return reply.code(400).send({ error: 'One or more assignee groups do not exist' });
+      }
+
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         const { rows } = await client.query(
           `INSERT INTO events (
-             calendar_id, title, description, location, assignees, is_all_day, start_at, end_at
+             calendar_id, title, description, location, assignees, assignee_group_ids,
+             is_all_day, start_at, end_at
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+           VALUES ($1, $2, $3, $4, $5, $6::uuid[], $7, $8, $9)
            RETURNING *`,
           [
             calendarId,
@@ -195,6 +224,7 @@ export async function eventRoutes(app) {
             description,
             location,
             sanitizeAssignees(assignees),
+            cleanAssigneeGroupIds,
             isAllDay,
             startAt,
             endAt,
@@ -202,6 +232,7 @@ export async function eventRoutes(app) {
         );
 
         const createdEvent = rows[0];
+        createdEvent.assignee_groups = await loadAssigneeGroups(client, cleanAssigneeGroupIds);
         const insertNodes = async (parentId, nodes, depth = 1) => {
           if (!Array.isArray(nodes) || depth > MAX_SUB_EVENT_DEPTH) return;
           for (let i = 0; i < nodes.length; i += 1) {
@@ -265,6 +296,7 @@ export async function eventRoutes(app) {
               maxItems: 30,
               items: { type: 'string', minLength: 1, maxLength: 100 },
             },
+            assigneeGroupIds: assigneeGroupIdsSchema,
             isAllDay: { type: 'boolean' },
             startAt: { type: 'string', format: 'date-time' },
             endAt: { type: 'string', format: 'date-time' },
@@ -303,6 +335,15 @@ export async function eventRoutes(app) {
       if (request.body.assignees !== undefined) {
         pushField('assignees', sanitizeAssignees(request.body.assignees));
       }
+      if (request.body.assigneeGroupIds !== undefined) {
+        const cleanAssigneeGroupIds = sanitizeGroupIds(request.body.assigneeGroupIds);
+        const missingGroupIds = await findMissingGroupIds(pool, cleanAssigneeGroupIds);
+        if (missingGroupIds.length > 0) {
+          return reply.code(400).send({ error: 'One or more assignee groups do not exist' });
+        }
+        values.push(cleanAssigneeGroupIds);
+        fields.push(`assignee_group_ids = $${values.length}::uuid[]`);
+      }
       if (request.body.isAllDay !== undefined) pushField('is_all_day', request.body.isAllDay);
       if (request.body.startAt !== undefined) pushField('start_at', request.body.startAt);
       if (request.body.endAt !== undefined) pushField('end_at', request.body.endAt);
@@ -313,7 +354,10 @@ export async function eventRoutes(app) {
         values,
       );
 
-      return { event: mapEventRow(rows[0]) };
+      const updatedEvent = rows[0];
+      updatedEvent.assignee_groups = await loadAssigneeGroups(pool, updatedEvent.assignee_group_ids);
+
+      return { event: mapEventRow(updatedEvent) };
     },
   );
 

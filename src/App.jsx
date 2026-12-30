@@ -24,10 +24,12 @@ import {
   PlusIcon,
   SettingsIcon,
   ShieldUsersIcon,
+  SunIcon,
   TemplateIcon,
   TrashIcon,
   UsersIcon,
 } from './components/ui/Icons.jsx';
+import { getAssigneeDisplayList, getAssigneeGroupIds } from './utils/assignees.js';
 import {
   formatDayHeading,
   formatTimeRange,
@@ -38,11 +40,13 @@ import { applyThemeSettings, loadThemeSettings } from './utils/theme.js';
 
 export default function App() {
   const [theme, setTheme] = useState(() => loadThemeSettings());
-  const [activeTab, setActiveTab] = useState('agenda'); // 'agenda' | 'people' | 'users' | 'settings'
+  const [activeTab, setActiveTab] = useState('agenda'); // 'agenda' | 'templates' | 'people' | 'settings'
+  const [settingsTab, setSettingsTab] = useState('appearance'); // 'appearance' | 'users'
   const [calendars, setCalendars] = useState([]);
   const [locations, setLocations] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [people, setPeople] = useState([]);
+  const [personGroups, setPersonGroups] = useState([]);
   const [roles, setRoles] = useState([]);
   const [availablePermissions, setAvailablePermissions] = useState([]);
   const [users, setUsers] = useState([]);
@@ -121,6 +125,11 @@ export default function App() {
     setPeople(data.people || []);
   }, []);
 
+  const loadPersonGroups = useCallback(async () => {
+    const data = await apiClient.getPersonGroups();
+    setPersonGroups(data.groups || []);
+  }, []);
+
   const loadUsersAndRoles = useCallback(async () => {
     const [rolesData, usersData] = await Promise.all([apiClient.getRoles(), apiClient.getUsers()]);
     setRoles(rolesData.roles || []);
@@ -184,11 +193,13 @@ export default function App() {
   useEffect(() => {
     if (canViewPeople) {
       loadPeople().catch(() => {});
+      loadPersonGroups().catch(() => {});
     } else {
       setPeople([]);
+      setPersonGroups([]);
       if (activeTab === 'people') setActiveTab('agenda');
     }
-  }, [canViewPeople, loadPeople, activeTab]);
+  }, [canViewPeople, loadPeople, loadPersonGroups, activeTab]);
 
   useEffect(() => {
     if (canManageUsers) {
@@ -196,9 +207,9 @@ export default function App() {
     } else {
       setRoles([]);
       setUsers([]);
-      if (activeTab === 'users') setActiveTab('agenda');
+      setSettingsTab('appearance');
     }
-  }, [canManageUsers, loadUsersAndRoles, activeTab]);
+  }, [canManageUsers, loadUsersAndRoles]);
 
   const eventDateKeys = useMemo(() => {
     const keys = new Set();
@@ -252,8 +263,9 @@ export default function App() {
       isAuthenticated: false,
       user: null,
     }));
-    if (activeTab === 'people' || activeTab === 'users') {
+    if (activeTab === 'people' || (activeTab === 'settings' && settingsTab === 'users')) {
       setActiveTab('agenda');
+      setSettingsTab('appearance');
     }
   }
 
@@ -351,7 +363,7 @@ export default function App() {
         try {
           setErrorMessage('');
           await apiClient.deletePerson(person.id);
-          await loadPeople();
+          await Promise.all([loadPeople(), loadPersonGroups()]);
         } catch (error) {
           setErrorMessage(error.message || 'No se pudo eliminar la persona.');
         }
@@ -423,6 +435,7 @@ export default function App() {
         description: eventObj.description || null,
         location: eventObj.location || null,
         assignees: eventObj.assignees || [],
+        assigneeGroupIds: getAssigneeGroupIds(eventObj),
         isAllDay: Boolean(eventObj.isAllDay),
         defaultStartTime: `${pad(start.getHours())}:${pad(start.getMinutes())}`,
         defaultEndTime: `${pad(end.getHours())}:${pad(end.getMinutes())}`,
@@ -440,6 +453,40 @@ export default function App() {
     const { location } = await apiClient.createLocation(name);
     await loadLocations();
     return location;
+  }
+
+  async function handleCreateGroup(payload) {
+    await apiClient.createPersonGroup(payload);
+    await loadPersonGroups();
+  }
+
+  async function refreshGroupAssignments() {
+    await Promise.all([loadPersonGroups(), loadEvents(), loadTemplates()]);
+    if (activeEvent) {
+      await loadEventDetail(activeEvent.id);
+    }
+  }
+
+  async function handleUpdateGroup(id, payload) {
+    await apiClient.updatePersonGroup(id, payload);
+    await refreshGroupAssignments();
+  }
+
+  function handleDeleteGroup(group) {
+    askConfirm({
+      title: 'Eliminar grupo',
+      message: `¿Seguro que deseas eliminar el grupo "${group.name}"? Se quitará como encargado de los eventos y plantillas que lo usen.`,
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          setErrorMessage('');
+          await apiClient.deletePersonGroup(group.id);
+          await refreshGroupAssignments();
+        } catch (error) {
+          setErrorMessage(error.message || 'No se pudo eliminar el grupo.');
+        }
+      },
+    });
   }
 
   const timeFormat = theme.timeFormat || '12h';
@@ -604,10 +651,10 @@ export default function App() {
                   </span>
                 </p>
 
-                {activeEvent.assignees && activeEvent.assignees.length > 0 ? (
+                {getAssigneeDisplayList(activeEvent).length > 0 ? (
                   <p className="flex items-center gap-2">
                     <UsersIcon className="h-4 w-4 shrink-0 text-slate-400" />
-                    <span>{activeEvent.assignees.join(', ')}</span>
+                    <span>{getAssigneeDisplayList(activeEvent).join(', ')}</span>
                   </p>
                 ) : null}
 
@@ -672,6 +719,7 @@ export default function App() {
         ) : activeTab === 'people' && canViewPeople ? (
           <PeopleSection
             people={people}
+            groups={personGroups}
             roles={roles}
             canWrite={canWritePeople}
             canDelete={canDeletePeople}
@@ -682,33 +730,16 @@ export default function App() {
             }}
             onUpdatePerson={async (id, payload) => {
               await apiClient.updatePerson(id, payload);
-              await loadPeople();
+              await Promise.all([loadPeople(), loadPersonGroups()]);
             }}
             onDeletePerson={handleDeletePerson}
             onConvertToUser={async (personId, payload) => {
               await apiClient.convertPersonToUser(personId, payload);
               await Promise.all([loadPeople(), loadUsersAndRoles()]);
             }}
-          />
-        ) : activeTab === 'users' && canManageUsers ? (
-          <UsersRolesSection
-            users={users}
-            roles={roles}
-            availablePermissions={availablePermissions}
-            onCreateUser={async (payload) => {
-              await apiClient.createUser(payload);
-              await loadUsersAndRoles();
-            }}
-            onUpdateUser={async (id, payload) => {
-              await apiClient.updateUser(id, payload);
-              await loadUsersAndRoles();
-            }}
-            onDeleteUser={handleDeleteUser}
-            onCreateRole={async (payload) => {
-              await apiClient.createRole(payload);
-              await loadUsersAndRoles();
-            }}
-            onDeleteRole={handleDeleteRole}
+            onCreateGroup={handleCreateGroup}
+            onUpdateGroup={handleUpdateGroup}
+            onDeleteGroup={handleDeleteGroup}
           />
         ) : activeTab === 'templates' ? (
           <TemplatesSection
@@ -716,6 +747,7 @@ export default function App() {
             calendars={calendars}
             people={people}
             users={users}
+            groups={personGroups}
             locations={locations}
             timeFormat={timeFormat}
             canWrite={canWriteEvents}
@@ -739,7 +771,73 @@ export default function App() {
             onCreateLocation={handleCreateLocation}
           />
         ) : activeTab === 'settings' ? (
-          <SettingsSection theme={theme} onChangeTheme={setTheme} />
+          <div className="space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Ajustes</h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Personaliza la apariencia de CronoApp y gestiona la configuración del sistema.
+              </p>
+            </div>
+
+            {canManageUsers ? (
+              <div
+                role="group"
+                aria-label="Secciones de ajustes"
+                className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
+              >
+                <button
+                  type="button"
+                  aria-pressed={settingsTab === 'appearance'}
+                  onClick={() => setSettingsTab('appearance')}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+                    settingsTab === 'appearance'
+                      ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <SunIcon className="h-4 w-4" />
+                  Apariencia
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={settingsTab === 'users'}
+                  onClick={() => setSettingsTab('users')}
+                  className={`inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition ${
+                    settingsTab === 'users'
+                      ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
+                      : 'text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <ShieldUsersIcon className="h-4 w-4" />
+                  Usuarios y roles
+                </button>
+              </div>
+            ) : null}
+
+            {settingsTab === 'users' && canManageUsers ? (
+              <UsersRolesSection
+                users={users}
+                roles={roles}
+                availablePermissions={availablePermissions}
+                onCreateUser={async (payload) => {
+                  await apiClient.createUser(payload);
+                  await loadUsersAndRoles();
+                }}
+                onUpdateUser={async (id, payload) => {
+                  await apiClient.updateUser(id, payload);
+                  await loadUsersAndRoles();
+                }}
+                onDeleteUser={handleDeleteUser}
+                onCreateRole={async (payload) => {
+                  await apiClient.createRole(payload);
+                  await loadUsersAndRoles();
+                }}
+                onDeleteRole={handleDeleteRole}
+              />
+            ) : (
+              <SettingsSection theme={theme} onChangeTheme={setTheme} />
+            )}
+          </div>
         ) : (
           <div className="space-y-4">
             <CalendarFilterBar
@@ -822,8 +920,10 @@ export default function App() {
                             {item.title}
                           </p>
                           <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                            {item.assignees && item.assignees.length > 0 ? (
-                              <span className="truncate">{item.assignees.join(', ')}</span>
+                            {getAssigneeDisplayList(item).length > 0 ? (
+                              <span className="truncate">
+                                {getAssigneeDisplayList(item).join(', ')}
+                              </span>
                             ) : null}
                             {item.subEventCount > 0 ? (
                               <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
@@ -905,21 +1005,6 @@ export default function App() {
               </button>
             ) : null}
 
-            {canManageUsers ? (
-              <button
-                type="button"
-                onClick={() => setActiveTab('users')}
-                className={`flex min-h-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-semibold transition ${
-                  activeTab === 'users'
-                    ? 'text-primary bg-primary-soft'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <ShieldUsersIcon className="h-5 w-5" />
-                <span>Usuarios</span>
-              </button>
-            ) : null}
-
             <button
               type="button"
               onClick={() => setActiveTab('settings')}
@@ -965,6 +1050,7 @@ export default function App() {
         templates={templates}
         people={people}
         users={users}
+        groups={personGroups}
         locations={locations}
         timeFormat={timeFormat}
         initialEvent={editingEvent}

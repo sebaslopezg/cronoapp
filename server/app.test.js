@@ -275,3 +275,223 @@ test('Username+password auth, people directory, person-to-user conversion, and R
     else process.env.AUTH_SECRET = prevSecret;
   }
 });
+
+test('Person groups CRUD and group assignees on events and templates', async () => {
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const missingGroupId = '00000000-0000-4000-8000-000000000000';
+  let calendarId = null;
+  let personAId = null;
+  let personBId = null;
+  let groupId = null;
+  let secondGroupId = null;
+  let eventId = null;
+  let appliedEventId = null;
+  let templateId = null;
+
+  try {
+    const calRes = await app.inject({
+      method: 'POST',
+      url: '/api/calendars',
+      payload: { name: `Calendario Grupos ${suffix}`, color: '#0EA5E9' },
+    });
+    assert.equal(calRes.statusCode, 201);
+    calendarId = calRes.json().calendar.id;
+
+    const personARes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: { fullName: `Persona Grupo A ${suffix}` },
+    });
+    assert.equal(personARes.statusCode, 201);
+    personAId = personARes.json().person.id;
+
+    const personBRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: { fullName: `Persona Grupo B ${suffix}` },
+    });
+    assert.equal(personBRes.statusCode, 201);
+    personBId = personBRes.json().person.id;
+
+    // Create group with one member
+    const createGroupRes = await app.inject({
+      method: 'POST',
+      url: '/api/person-groups',
+      payload: {
+        name: `Grupo Prueba ${suffix}`,
+        description: 'Grupo temporal de prueba',
+        personIds: [personAId],
+      },
+    });
+    assert.equal(createGroupRes.statusCode, 201);
+    const group = createGroupRes.json().group;
+    groupId = group.id;
+    assert.equal(group.memberCount, 1);
+    assert.equal(group.members[0].id, personAId);
+
+    // Duplicate name (case-insensitive) is rejected
+    const duplicateRes = await app.inject({
+      method: 'POST',
+      url: '/api/person-groups',
+      payload: { name: `grupo prueba ${suffix}` },
+    });
+    assert.equal(duplicateRes.statusCode, 409);
+
+    // Update group name and add a second member
+    const patchGroupRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/person-groups/${groupId}`,
+      payload: { name: `Grupo Prueba Editado ${suffix}`, personIds: [personAId, personBId] },
+    });
+    assert.equal(patchGroupRes.statusCode, 200);
+    const patchedGroup = patchGroupRes.json().group;
+    assert.equal(patchedGroup.memberCount, 2);
+    assert.equal(patchedGroup.name, `Grupo Prueba Editado ${suffix}`);
+
+    // Create a second group for the delete-cleanup assertion
+    const secondGroupRes = await app.inject({
+      method: 'POST',
+      url: '/api/person-groups',
+      payload: { name: `Grupo Secundario ${suffix}`, personIds: [] },
+    });
+    assert.equal(secondGroupRes.statusCode, 201);
+    secondGroupId = secondGroupRes.json().group.id;
+
+    // Invalid assignee group is rejected on event creation
+    const invalidEventRes = await app.inject({
+      method: 'POST',
+      url: '/api/events',
+      payload: {
+        calendarId,
+        title: 'Evento con grupo inválido',
+        assigneeGroupIds: [missingGroupId],
+        startAt: '2026-12-21T09:00:00.000Z',
+        endAt: '2026-12-21T10:00:00.000Z',
+      },
+    });
+    assert.equal(invalidEventRes.statusCode, 400);
+
+    // Create event with a person and a group as assignees
+    const createEventRes = await app.inject({
+      method: 'POST',
+      url: '/api/events',
+      payload: {
+        calendarId,
+        title: 'Evento con grupo',
+        assignees: ['Líder Ana'],
+        assigneeGroupIds: [groupId],
+        startAt: '2026-12-21T09:00:00.000Z',
+        endAt: '2026-12-21T10:00:00.000Z',
+      },
+    });
+    assert.equal(createEventRes.statusCode, 201);
+    const createdEvent = createEventRes.json().event;
+    eventId = createdEvent.id;
+    assert.deepEqual(createdEvent.assigneeGroupIds, [groupId]);
+    assert.equal(createdEvent.assigneeGroups[0].id, groupId);
+    assert.equal(createdEvent.assigneeGroups[0].name, `Grupo Prueba Editado ${suffix}`);
+
+    // Event list and detail include resolved group info
+    const listRes = await app.inject({ method: 'GET', url: '/api/events' });
+    assert.equal(listRes.statusCode, 200);
+    const listedEvent = listRes.json().events.find((item) => item.id === eventId);
+    assert.ok(listedEvent);
+    assert.equal(listedEvent.assigneeGroups[0].name, `Grupo Prueba Editado ${suffix}`);
+
+    const detailRes = await app.inject({ method: 'GET', url: `/api/events/${eventId}` });
+    assert.equal(detailRes.statusCode, 200);
+    assert.equal(detailRes.json().event.assigneeGroups[0].id, groupId);
+
+    // PATCH event assignee groups
+    const patchEventRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/events/${eventId}`,
+      payload: { assigneeGroupIds: [groupId, secondGroupId] },
+    });
+    assert.equal(patchEventRes.statusCode, 200);
+    assert.equal(patchEventRes.json().event.assigneeGroups.length, 2);
+
+    // Create template with a group assignee
+    const createTemplateRes = await app.inject({
+      method: 'POST',
+      url: '/api/templates',
+      payload: {
+        name: `Plantilla Grupo ${suffix}`,
+        calendarId,
+        title: 'Evento desde plantilla con grupo',
+        assignees: ['Líder Pedro'],
+        assigneeGroupIds: [groupId],
+        defaultStartTime: '09:00',
+        defaultEndTime: '10:00',
+      },
+    });
+    assert.equal(createTemplateRes.statusCode, 201);
+    const template = createTemplateRes.json().template;
+    templateId = template.id;
+    assert.deepEqual(template.assigneeGroupIds, [groupId]);
+    assert.equal(template.assigneeGroups[0].id, groupId);
+
+    // Apply template: event copies the group assignee
+    const applyRes = await app.inject({
+      method: 'POST',
+      url: `/api/templates/${templateId}/apply`,
+      payload: { date: '2026-12-22' },
+    });
+    assert.equal(applyRes.statusCode, 201);
+    const appliedEvent = applyRes.json().event;
+    appliedEventId = appliedEvent.id;
+    assert.deepEqual(appliedEvent.assigneeGroupIds, [groupId]);
+    assert.equal(appliedEvent.assigneeGroups[0].id, groupId);
+
+    // Deleting a group removes it from events and templates using it
+    const deleteGroupRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/person-groups/${secondGroupId}`,
+    });
+    assert.equal(deleteGroupRes.statusCode, 200);
+    secondGroupId = null;
+
+    const deleteMainGroupRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/person-groups/${groupId}`,
+    });
+    assert.equal(deleteMainGroupRes.statusCode, 200);
+    groupId = null;
+
+    const detailAfterRes = await app.inject({ method: 'GET', url: `/api/events/${eventId}` });
+    assert.equal(detailAfterRes.statusCode, 200);
+    assert.deepEqual(detailAfterRes.json().event.assigneeGroupIds, []);
+    assert.deepEqual(detailAfterRes.json().event.assigneeGroups, []);
+
+    const templatesAfterRes = await app.inject({ method: 'GET', url: '/api/templates' });
+    assert.equal(templatesAfterRes.statusCode, 200);
+    const templateAfter = templatesAfterRes.json().templates.find((item) => item.id === templateId);
+    assert.deepEqual(templateAfter.assigneeGroupIds, []);
+    assert.deepEqual(templateAfter.assigneeGroups, []);
+  } finally {
+    if (templateId) {
+      await app.inject({ method: 'DELETE', url: `/api/templates/${templateId}` });
+    }
+    if (appliedEventId) {
+      await app.inject({ method: 'DELETE', url: `/api/events/${appliedEventId}` });
+    }
+    if (eventId) {
+      await app.inject({ method: 'DELETE', url: `/api/events/${eventId}` });
+    }
+    if (groupId) {
+      await app.inject({ method: 'DELETE', url: `/api/person-groups/${groupId}` });
+    }
+    if (secondGroupId) {
+      await app.inject({ method: 'DELETE', url: `/api/person-groups/${secondGroupId}` });
+    }
+    if (personAId) {
+      await app.inject({ method: 'DELETE', url: `/api/people/${personAId}` });
+    }
+    if (personBId) {
+      await app.inject({ method: 'DELETE', url: `/api/people/${personBId}` });
+    }
+    if (calendarId) {
+      await app.inject({ method: 'DELETE', url: `/api/calendars/${calendarId}` });
+    }
+  }
+});

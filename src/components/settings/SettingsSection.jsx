@@ -5,7 +5,7 @@ export default function SettingsSection({ theme, onChangeTheme }) {
   return (
     <section aria-label="Configuración de apariencia" className="space-y-4">
       <div>
-        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Configuración</h2>
+        <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">Apariencia</h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Personaliza el tema visual y el color principal de CronoApp.
         </p>
