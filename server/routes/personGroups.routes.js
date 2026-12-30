@@ -1,7 +1,15 @@
 import { getPool } from '../config/database.js';
 import { idParamSchema, uuidPattern } from '../schemas/common.js';
+import { findMissingRoleIds, sanitizeRoleIds } from '../services/personRoles.js';
 
 const uuidRegex = new RegExp(uuidPattern);
+
+const roleIdsSchema = {
+  type: 'array',
+  maxItems: 50,
+  uniqueItems: true,
+  items: { type: 'string', pattern: uuidPattern },
+};
 
 function sanitizePersonIds(personIds) {
   if (!Array.isArray(personIds)) return [];
@@ -22,6 +30,7 @@ function mapGroupRow(row) {
     description: row.description ?? null,
     members,
     memberCount: members.length,
+    roles: Array.isArray(row.person_roles) ? row.person_roles : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -35,7 +44,13 @@ async function loadGroupById(queryable, id) {
               FROM person_group_members m
               JOIN people p ON p.id = m.person_id
               WHERE m.group_id = g.id
-            ), '[]'::json) AS members
+            ), '[]'::json) AS members,
+            COALESCE((
+              SELECT json_agg(json_build_object('id', r.id, 'name', r.name, 'color', r.color) ORDER BY r.name ASC)
+              FROM person_group_roles gr
+              JOIN person_roles r ON r.id = gr.role_id
+              WHERE gr.group_id = g.id
+            ), '[]'::json) AS person_roles
      FROM person_groups g
      WHERE g.id = $1`,
     [id],
@@ -63,7 +78,13 @@ export async function personGroupRoutes(app) {
                 FROM person_group_members m
                 JOIN people p ON p.id = m.person_id
                 WHERE m.group_id = g.id
-              ), '[]'::json) AS members
+              ), '[]'::json) AS members,
+              COALESCE((
+                SELECT json_agg(json_build_object('id', r.id, 'name', r.name, 'color', r.color) ORDER BY r.name ASC)
+                FROM person_group_roles gr
+                JOIN person_roles r ON r.id = gr.role_id
+                WHERE gr.group_id = g.id
+              ), '[]'::json) AS person_roles
        FROM person_groups g
        ORDER BY g.name ASC`,
     );
@@ -86,6 +107,7 @@ export async function personGroupRoutes(app) {
               uniqueItems: true,
               items: { type: 'string', pattern: uuidPattern },
             },
+            roleIds: roleIdsSchema,
           },
           additionalProperties: false,
         },
@@ -99,6 +121,7 @@ export async function personGroupRoutes(app) {
       }
       const description = request.body.description?.trim() || null;
       const personIds = sanitizePersonIds(request.body.personIds || []);
+      const roleIds = sanitizeRoleIds(request.body.roleIds || []);
 
       const client = await pool.connect();
       try {
@@ -108,6 +131,11 @@ export async function personGroupRoutes(app) {
         if (missing.length > 0) {
           await client.query('ROLLBACK');
           return reply.code(400).send({ error: 'One or more selected people do not exist' });
+        }
+        const missingRoleIds = await findMissingRoleIds(client, roleIds);
+        if (missingRoleIds.length > 0) {
+          await client.query('ROLLBACK');
+          return reply.code(400).send({ error: 'One or more selected roles do not exist' });
         }
 
         const { rows } = await client.query(
@@ -123,6 +151,13 @@ export async function personGroupRoutes(app) {
             `INSERT INTO person_group_members (group_id, person_id)
              SELECT $1, unnest($2::uuid[])`,
             [groupId, personIds],
+          );
+        }
+        if (roleIds.length > 0) {
+          await client.query(
+            `INSERT INTO person_group_roles (group_id, role_id)
+             SELECT $1, unnest($2::uuid[])`,
+            [groupId, roleIds],
           );
         }
 
@@ -158,6 +193,7 @@ export async function personGroupRoutes(app) {
               uniqueItems: true,
               items: { type: 'string', pattern: uuidPattern },
             },
+            roleIds: roleIdsSchema,
           },
           additionalProperties: false,
         },
@@ -186,6 +222,8 @@ export async function personGroupRoutes(app) {
         request.body.personIds !== undefined
           ? sanitizePersonIds(request.body.personIds)
           : undefined;
+      const roleIds =
+        request.body.roleIds !== undefined ? sanitizeRoleIds(request.body.roleIds) : undefined;
 
       const client = await pool.connect();
       try {
@@ -204,6 +242,13 @@ export async function personGroupRoutes(app) {
             return reply.code(400).send({ error: 'One or more selected people do not exist' });
           }
         }
+        if (roleIds !== undefined) {
+          const missingRoleIds = await findMissingRoleIds(client, roleIds);
+          if (missingRoleIds.length > 0) {
+            await client.query('ROLLBACK');
+            return reply.code(400).send({ error: 'One or more selected roles do not exist' });
+          }
+        }
 
         if (fields.length > 0) {
           values.push(id);
@@ -211,7 +256,7 @@ export async function personGroupRoutes(app) {
             `UPDATE person_groups SET ${fields.join(', ')} WHERE id = $${values.length}`,
             values,
           );
-        } else if (personIds !== undefined) {
+        } else if (personIds !== undefined || roleIds !== undefined) {
           await client.query('UPDATE person_groups SET updated_at = NOW() WHERE id = $1', [id]);
         }
 
@@ -222,6 +267,17 @@ export async function personGroupRoutes(app) {
               `INSERT INTO person_group_members (group_id, person_id)
                SELECT $1, unnest($2::uuid[])`,
               [id, personIds],
+            );
+          }
+        }
+
+        if (roleIds !== undefined) {
+          await client.query('DELETE FROM person_group_roles WHERE group_id = $1', [id]);
+          if (roleIds.length > 0) {
+            await client.query(
+              `INSERT INTO person_group_roles (group_id, role_id)
+               SELECT $1, unnest($2::uuid[])`,
+              [id, roleIds],
             );
           }
         }

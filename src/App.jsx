@@ -47,6 +47,7 @@ export default function App() {
   const [templates, setTemplates] = useState([]);
   const [people, setPeople] = useState([]);
   const [personGroups, setPersonGroups] = useState([]);
+  const [personRoles, setPersonRoles] = useState([]);
   const [roles, setRoles] = useState([]);
   const [availablePermissions, setAvailablePermissions] = useState([]);
   const [users, setUsers] = useState([]);
@@ -130,6 +131,11 @@ export default function App() {
     setPersonGroups(data.groups || []);
   }, []);
 
+  const loadPersonRoles = useCallback(async () => {
+    const data = await apiClient.getPersonRoles();
+    setPersonRoles(data.roles || []);
+  }, []);
+
   const loadUsersAndRoles = useCallback(async () => {
     const [rolesData, usersData] = await Promise.all([apiClient.getRoles(), apiClient.getUsers()]);
     setRoles(rolesData.roles || []);
@@ -194,12 +200,14 @@ export default function App() {
     if (canViewPeople) {
       loadPeople().catch(() => {});
       loadPersonGroups().catch(() => {});
+      loadPersonRoles().catch(() => {});
     } else {
       setPeople([]);
       setPersonGroups([]);
+      setPersonRoles([]);
       if (activeTab === 'people') setActiveTab('agenda');
     }
-  }, [canViewPeople, loadPeople, loadPersonGroups, activeTab]);
+  }, [canViewPeople, loadPeople, loadPersonGroups, loadPersonRoles, activeTab]);
 
   useEffect(() => {
     if (canManageUsers) {
@@ -272,6 +280,11 @@ export default function App() {
   async function handleCreateCalendar(payload) {
     await apiClient.createCalendar(payload);
     await loadCalendars();
+  }
+
+  async function handleUpdateCalendar(id, payload) {
+    await apiClient.updateCalendar(id, payload);
+    await Promise.all([loadCalendars(), loadEvents(), loadTemplates()]);
   }
 
   function handleDeleteCalendar(calendar) {
@@ -363,7 +376,7 @@ export default function App() {
         try {
           setErrorMessage('');
           await apiClient.deletePerson(person.id);
-          await Promise.all([loadPeople(), loadPersonGroups()]);
+          await Promise.all([loadPeople(), loadPersonGroups(), loadPersonRoles()]);
         } catch (error) {
           setErrorMessage(error.message || 'No se pudo eliminar la persona.');
         }
@@ -457,11 +470,11 @@ export default function App() {
 
   async function handleCreateGroup(payload) {
     await apiClient.createPersonGroup(payload);
-    await loadPersonGroups();
+    await Promise.all([loadPersonGroups(), loadPersonRoles()]);
   }
 
   async function refreshGroupAssignments() {
-    await Promise.all([loadPersonGroups(), loadEvents(), loadTemplates()]);
+    await Promise.all([loadPersonGroups(), loadPersonRoles(), loadEvents(), loadTemplates()]);
     if (activeEvent) {
       await loadEventDetail(activeEvent.id);
     }
@@ -470,6 +483,33 @@ export default function App() {
   async function handleUpdateGroup(id, payload) {
     await apiClient.updatePersonGroup(id, payload);
     await refreshGroupAssignments();
+  }
+
+  async function handleCreatePersonRole(payload) {
+    await apiClient.createPersonRole(payload);
+    await loadPersonRoles();
+  }
+
+  async function handleUpdatePersonRole(id, payload) {
+    await apiClient.updatePersonRole(id, payload);
+    await Promise.all([loadPersonRoles(), loadPeople(), loadPersonGroups()]);
+  }
+
+  function handleDeletePersonRole(role) {
+    askConfirm({
+      title: 'Eliminar rol de persona',
+      message: `¿Seguro que deseas eliminar el rol "${role.name}"? Se quitará de las personas y grupos que lo tengan asignado.`,
+      onConfirm: async () => {
+        setConfirmState(null);
+        try {
+          setErrorMessage('');
+          await apiClient.deletePersonRole(role.id);
+          await Promise.all([loadPersonRoles(), loadPeople(), loadPersonGroups()]);
+        } catch (error) {
+          setErrorMessage(error.message || 'No se pudo eliminar el rol de persona.');
+        }
+      },
+    });
   }
 
   function handleDeleteGroup(group) {
@@ -720,17 +760,18 @@ export default function App() {
           <PeopleSection
             people={people}
             groups={personGroups}
+            personRoles={personRoles}
             roles={roles}
             canWrite={canWritePeople}
             canDelete={canDeletePeople}
             canManageUsers={canManageUsers}
             onCreatePerson={async (payload) => {
               await apiClient.createPerson(payload);
-              await loadPeople();
+              await Promise.all([loadPeople(), loadPersonRoles()]);
             }}
             onUpdatePerson={async (id, payload) => {
               await apiClient.updatePerson(id, payload);
-              await Promise.all([loadPeople(), loadPersonGroups()]);
+              await Promise.all([loadPeople(), loadPersonGroups(), loadPersonRoles()]);
             }}
             onDeletePerson={handleDeletePerson}
             onConvertToUser={async (personId, payload) => {
@@ -740,6 +781,9 @@ export default function App() {
             onCreateGroup={handleCreateGroup}
             onUpdateGroup={handleUpdateGroup}
             onDeleteGroup={handleDeleteGroup}
+            onCreatePersonRole={handleCreatePersonRole}
+            onUpdatePersonRole={handleUpdatePersonRole}
+            onDeletePersonRole={handleDeletePersonRole}
           />
         ) : activeTab === 'templates' ? (
           <TemplatesSection
@@ -1041,6 +1085,7 @@ export default function App() {
         calendars={calendars}
         onClose={() => setIsCalendarManagerOpen(false)}
         onCreateCalendar={handleCreateCalendar}
+        onUpdateCalendar={handleUpdateCalendar}
         onDeleteCalendar={handleDeleteCalendar}
       />
 

@@ -1,12 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
 import { EditIcon, PlusIcon, TrashIcon } from '../ui/Icons.jsx';
 import Select from '../ui/Select.jsx';
 import PersonGroupsSection from './PersonGroupsSection.jsx';
+import PersonRoleSelector from './PersonRoleSelector.jsx';
+import PersonRolesSection from './PersonRolesSection.jsx';
 
 export default function PeopleSection({
   people,
   groups = [],
+  personRoles = [],
   roles,
   canWrite,
   canDelete,
@@ -18,14 +21,19 @@ export default function PeopleSection({
   onCreateGroup,
   onUpdateGroup,
   onDeleteGroup,
+  onCreatePersonRole,
+  onUpdatePersonRole,
+  onDeletePersonRole,
 }) {
-  const [subTab, setSubTab] = useState('directory'); // 'directory' | 'groups'
+  const [subTab, setSubTab] = useState('directory'); // 'directory' | 'groups' | 'roles'
+  const [directoryQuery, setDirectoryQuery] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingPerson, setEditingPerson] = useState(null);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [documentNumber, setDocumentNumber] = useState('');
+  const [personRoleIds, setPersonRoleIds] = useState([]);
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -37,12 +45,29 @@ export default function PeopleSection({
   const [convertError, setConvertError] = useState('');
   const [isConverting, setIsConverting] = useState(false);
 
+  const filteredPeople = useMemo(() => {
+    const q = directoryQuery.trim().toLowerCase();
+    if (!q) return people;
+    return people.filter((person) => {
+      const haystack = [
+        person.fullName || '',
+        person.documentNumber || '',
+        person.phone || '',
+        person.email || '',
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [people, directoryQuery]);
+
   function openCreate() {
     setEditingPerson(null);
     setFullName('');
     setPhone('');
     setEmail('');
     setDocumentNumber('');
+    setPersonRoleIds([]);
     setFormError('');
     setIsFormOpen(true);
   }
@@ -53,6 +78,7 @@ export default function PeopleSection({
     setPhone(person.phone || '');
     setEmail(person.email || '');
     setDocumentNumber(person.documentNumber || '');
+    setPersonRoleIds((person.roles || []).map((role) => role.id));
     setFormError('');
     setIsFormOpen(true);
   }
@@ -80,6 +106,7 @@ export default function PeopleSection({
       phone: phone.trim() || null,
       email: email.trim() || null,
       documentNumber: documentNumber.trim() || null,
+      roleIds: personRoleIds,
     };
 
     try {
@@ -144,31 +171,43 @@ export default function PeopleSection({
       <div
         role="group"
         aria-label="Secciones de personas"
-        className="grid grid-cols-2 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
+        className="grid grid-cols-3 gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800"
       >
         <button
           type="button"
           aria-pressed={subTab === 'directory'}
           onClick={() => setSubTab('directory')}
-          className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold transition ${
+          className={`min-h-[44px] rounded-lg px-1.5 text-center text-[11px] leading-tight font-semibold transition ${
             subTab === 'directory'
               ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
-          Directorio ({people.length})
+          Directorio
         </button>
         <button
           type="button"
           aria-pressed={subTab === 'groups'}
           onClick={() => setSubTab('groups')}
-          className={`min-h-[40px] rounded-lg px-2 text-xs font-semibold transition ${
+          className={`min-h-[44px] rounded-lg px-1.5 text-center text-[11px] leading-tight font-semibold transition ${
             subTab === 'groups'
               ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
-          Grupos de personas ({groups.length})
+          Grupos de personas
+        </button>
+        <button
+          type="button"
+          aria-pressed={subTab === 'roles'}
+          onClick={() => setSubTab('roles')}
+          className={`min-h-[44px] rounded-lg px-1.5 text-center text-[11px] leading-tight font-semibold transition ${
+            subTab === 'roles'
+              ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-700 dark:text-white'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          Roles de personas
         </button>
       </div>
 
@@ -176,11 +215,21 @@ export default function PeopleSection({
         <PersonGroupsSection
           groups={groups}
           people={people}
+          personRoles={personRoles}
           canWrite={canWrite}
           canDelete={canDelete}
           onCreateGroup={onCreateGroup}
           onUpdateGroup={onUpdateGroup}
           onDeleteGroup={onDeleteGroup}
+        />
+      ) : subTab === 'roles' ? (
+        <PersonRolesSection
+          roles={personRoles}
+          canWrite={canWrite}
+          canDelete={canDelete}
+          onCreateRole={onCreatePersonRole}
+          onUpdateRole={onUpdatePersonRole}
+          onDeleteRole={onDeletePersonRole}
         />
       ) : (
         <>
@@ -200,18 +249,43 @@ export default function PeopleSection({
             ) : null}
           </div>
 
+          <div>
+            <label
+              htmlFor="people-directory-search"
+              className="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400"
+            >
+              Buscar persona
+            </label>
+            <input
+              id="people-directory-search"
+              type="text"
+              value={directoryQuery}
+              onChange={(event) => setDirectoryQuery(event.target.value)}
+              className="field-input min-h-[40px] py-1.5 text-sm"
+            />
+          </div>
+
           {people.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
-          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-            No hay personas registradas
-          </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Crea personas para asignarlas rápidamente como encargados en eventos y sub-eventos.
-          </p>
-        </div>
-      ) : (
-        <ul className="space-y-2.5">
-          {people.map((person) => (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                No hay personas registradas
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Crea personas para asignarlas rápidamente como encargados en eventos y sub-eventos.
+              </p>
+            </div>
+          ) : filteredPeople.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center dark:border-slate-700 dark:bg-slate-900">
+              <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                No se encontraron personas
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Prueba con otro nombre, documento, teléfono o correo.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-2.5">
+              {filteredPeople.map((person) => (
             <li
               key={person.id}
               className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900"
@@ -230,6 +304,26 @@ export default function PeopleSection({
                     <span className="mt-2 inline-flex items-center rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
                       Usuario: @{person.username} ({person.roleName})
                     </span>
+                  ) : null}
+                  {Array.isArray(person.roles) && person.roles.length > 0 ? (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {person.roles.map((role) => (
+                        <span
+                          key={role.id}
+                          className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                          style={{
+                            backgroundColor: `${role.color || '#2563EB'}1A`,
+                            color: role.color || '#2563EB',
+                          }}
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: role.color || '#2563EB' }}
+                          />
+                          {role.name}
+                        </span>
+                      ))}
+                    </div>
                   ) : null}
                 </div>
 
@@ -341,6 +435,21 @@ export default function PeopleSection({
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               className="field-input"
+            />
+          </div>
+
+          <div>
+            <p
+              id="person-roles-label"
+              className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
+              Roles de la persona ({personRoleIds.length} seleccionados)
+            </p>
+            <PersonRoleSelector
+              labelledBy="person-roles-label"
+              roles={personRoles}
+              selectedIds={personRoleIds}
+              onChange={setPersonRoleIds}
             />
           </div>
 

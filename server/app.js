@@ -6,6 +6,7 @@ import { eventRoutes } from './routes/events.routes.js';
 import { locationsRoutes } from './routes/locations.routes.js';
 import { peopleRoutes } from './routes/people.routes.js';
 import { personGroupRoutes } from './routes/personGroups.routes.js';
+import { personRoleRoutes } from './routes/personRoles.routes.js';
 import { subEventRoutes } from './routes/subEvents.routes.js';
 import { templatesRoutes } from './routes/templates.routes.js';
 import { usersRoutes } from './routes/users.routes.js';
@@ -72,6 +73,7 @@ export function buildApp(options = {}) {
   app.register(subEventRoutes);
   app.register(peopleRoutes);
   app.register(personGroupRoutes);
+  app.register(personRoleRoutes);
   app.register(usersRoutes);
   app.register(locationsRoutes);
   app.register(templatesRoutes);

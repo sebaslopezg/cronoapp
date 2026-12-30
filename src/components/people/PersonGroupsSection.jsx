@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import BottomSheet from '../ui/BottomSheet.jsx';
 import { EditIcon, PlusIcon, TrashIcon } from '../ui/Icons.jsx';
+import PersonRoleSelector from './PersonRoleSelector.jsx';
 
 export default function PersonGroupsSection({
   groups,
   people,
+  personRoles = [],
   canWrite,
   canDelete,
   onCreateGroup,
@@ -16,7 +18,9 @@ export default function PersonGroupsSection({
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [selectedPersonIds, setSelectedPersonIds] = useState([]);
+  const [selectedRoleIds, setSelectedRoleIds] = useState([]);
   const [personQuery, setPersonQuery] = useState('');
+  const [groupQuery, setGroupQuery] = useState('');
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -26,11 +30,27 @@ export default function PersonGroupsSection({
     return people.filter((person) => person.fullName.toLowerCase().includes(q));
   }, [people, personQuery]);
 
+  const filteredGroups = useMemo(() => {
+    const q = groupQuery.trim().toLowerCase();
+    if (!q) return groups;
+    return groups.filter((group) => {
+      const haystack = [
+        group.name || '',
+        group.description || '',
+        ...(group.roles || []).map((role) => role.name || ''),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [groups, groupQuery]);
+
   function openCreate() {
     setEditingGroup(null);
     setName('');
     setDescription('');
     setSelectedPersonIds([]);
+    setSelectedRoleIds([]);
     setPersonQuery('');
     setFormError('');
     setIsFormOpen(true);
@@ -41,6 +61,7 @@ export default function PersonGroupsSection({
     setName(group.name || '');
     setDescription(group.description || '');
     setSelectedPersonIds((group.members || []).map((member) => member.id));
+    setSelectedRoleIds((group.roles || []).map((role) => role.id));
     setPersonQuery('');
     setFormError('');
     setIsFormOpen(true);
@@ -65,6 +86,7 @@ export default function PersonGroupsSection({
       name: name.trim(),
       description: description.trim() || null,
       personIds: selectedPersonIds,
+      roleIds: selectedRoleIds,
     };
 
     try {
@@ -108,6 +130,22 @@ export default function PersonGroupsSection({
         ) : null}
       </div>
 
+      <div>
+        <label
+          htmlFor="groups-search"
+          className="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400"
+        >
+          Buscar grupo
+        </label>
+        <input
+          id="groups-search"
+          type="text"
+          value={groupQuery}
+          onChange={(event) => setGroupQuery(event.target.value)}
+          className="field-input min-h-[40px] py-1.5 text-sm"
+        />
+      </div>
+
       {groups.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-10 text-center dark:border-slate-700 dark:bg-slate-900">
           <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
@@ -117,9 +155,18 @@ export default function PersonGroupsSection({
             Crea un grupo y agrega integrantes para usarlo como encargado en eventos y plantillas.
           </p>
         </div>
+      ) : filteredGroups.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-8 text-center dark:border-slate-700 dark:bg-slate-900">
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+            No se encontraron grupos
+          </p>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Prueba con otro nombre o descripción.
+          </p>
+        </div>
       ) : (
         <ul className="space-y-2.5">
-          {groups.map((group) => {
+          {filteredGroups.map((group) => {
             const members = Array.isArray(group.members) ? group.members : [];
             return (
               <li
@@ -140,6 +187,26 @@ export default function PersonGroupsSection({
                       <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                         {group.description}
                       </p>
+                    ) : null}
+                    {Array.isArray(group.roles) && group.roles.length > 0 ? (
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {group.roles.map((role) => (
+                          <span
+                            key={role.id}
+                            className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                            style={{
+                              backgroundColor: `${role.color || '#2563EB'}1A`,
+                              color: role.color || '#2563EB',
+                            }}
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full"
+                              style={{ backgroundColor: role.color || '#2563EB' }}
+                            />
+                            {role.name}
+                          </span>
+                        ))}
+                      </div>
                     ) : null}
                     <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                       {members.length > 0
@@ -280,6 +347,21 @@ export default function PersonGroupsSection({
                 })}
               </ul>
             )}
+          </div>
+
+          <div>
+            <p
+              id="group-roles-label"
+              className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
+              Roles del grupo ({selectedRoleIds.length} seleccionados)
+            </p>
+            <PersonRoleSelector
+              labelledBy="group-roles-label"
+              roles={personRoles}
+              selectedIds={selectedRoleIds}
+              onChange={setSelectedRoleIds}
+            />
           </div>
 
           {formError ? (

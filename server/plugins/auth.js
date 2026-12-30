@@ -184,7 +184,7 @@ export function getRequiredPermission(method, url) {
     return 'users:manage';
   }
 
-  if (path.startsWith('/api/person-groups')) {
+  if (path.startsWith('/api/person-groups') || path.startsWith('/api/person-roles')) {
     if (method === 'GET') return 'people:read';
     if (method === 'DELETE') return 'people:delete';
     return 'people:write';

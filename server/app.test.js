@@ -495,3 +495,190 @@ test('Person groups CRUD and group assignees on events and templates', async () 
     }
   }
 });
+
+test('Calendar updates, person roles CRUD, and role assignments on people and groups', async () => {
+  const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const missingRoleId = '00000000-0000-4000-8000-000000000000';
+  let calendarId = null;
+  let personId = null;
+  let groupId = null;
+  let roleAId = null;
+  let roleBId = null;
+
+  try {
+    // Calendar update (name, description, color)
+    const calRes = await app.inject({
+      method: 'POST',
+      url: '/api/calendars',
+      payload: { name: `Calendario Editable ${suffix}`, color: '#2563EB', description: 'Inicial' },
+    });
+    assert.equal(calRes.statusCode, 201);
+    calendarId = calRes.json().calendar.id;
+
+    const patchedCalRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/calendars/${calendarId}`,
+      payload: {
+        name: `Calendario Editado ${suffix}`,
+        description: 'Descripción actualizada',
+        color: '#DB2777',
+      },
+    });
+    assert.equal(patchedCalRes.statusCode, 200);
+    const patchedCalendar = patchedCalRes.json().calendar;
+    assert.equal(patchedCalendar.name, `Calendario Editado ${suffix}`);
+    assert.equal(patchedCalendar.description, 'Descripción actualizada');
+    assert.equal(patchedCalendar.color, '#DB2777');
+
+    const calendarsRes = await app.inject({ method: 'GET', url: '/api/calendars' });
+    assert.equal(calendarsRes.statusCode, 200);
+    const listedCalendar = calendarsRes.json().calendars.find((item) => item.id === calendarId);
+    assert.equal(listedCalendar.name, `Calendario Editado ${suffix}`);
+    assert.equal(listedCalendar.color, '#DB2777');
+
+    // Person roles CRUD
+    const roleARes = await app.inject({
+      method: 'POST',
+      url: '/api/person-roles',
+      payload: { name: `Rol Músico ${suffix}`, color: '#7C3AED' },
+    });
+    assert.equal(roleARes.statusCode, 201);
+    roleAId = roleARes.json().role.id;
+    assert.equal(roleARes.json().role.color, '#7C3AED');
+    assert.equal(roleARes.json().role.personCount, 0);
+
+    const duplicateRoleRes = await app.inject({
+      method: 'POST',
+      url: '/api/person-roles',
+      payload: { name: `rol músico ${suffix}`, color: '#059669' },
+    });
+    assert.equal(duplicateRoleRes.statusCode, 409);
+
+    const roleBRes = await app.inject({
+      method: 'POST',
+      url: '/api/person-roles',
+      payload: { name: `Rol Anciano ${suffix}`, color: '#059669' },
+    });
+    assert.equal(roleBRes.statusCode, 201);
+    roleBId = roleBRes.json().role.id;
+
+    const patchRoleRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/person-roles/${roleBId}`,
+      payload: { color: '#D97706' },
+    });
+    assert.equal(patchRoleRes.statusCode, 200);
+    assert.equal(patchRoleRes.json().role.color, '#D97706');
+
+    // Invalid role on person creation
+    const invalidPersonRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: { fullName: `Persona Rol Inválido ${suffix}`, roleIds: [missingRoleId] },
+    });
+    assert.equal(invalidPersonRes.statusCode, 400);
+
+    // Create person with two roles (multiple roles allowed)
+    const personRes = await app.inject({
+      method: 'POST',
+      url: '/api/people',
+      payload: {
+        fullName: `Persona con Roles ${suffix}`,
+        roleIds: [roleAId, roleBId],
+      },
+    });
+    assert.equal(personRes.statusCode, 201);
+    const person = personRes.json().person;
+    personId = person.id;
+    assert.equal(person.roles.length, 2);
+
+    const peopleRes = await app.inject({ method: 'GET', url: '/api/people' });
+    assert.equal(peopleRes.statusCode, 200);
+    const listedPerson = peopleRes.json().people.find((item) => item.id === personId);
+    assert.equal(listedPerson.roles.length, 2);
+
+    // Replace person roles with a single role
+    const patchPersonRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/people/${personId}`,
+      payload: { roleIds: [roleAId] },
+    });
+    assert.equal(patchPersonRes.statusCode, 200);
+    assert.equal(patchPersonRes.json().person.roles.length, 1);
+    assert.equal(patchPersonRes.json().person.roles[0].id, roleAId);
+
+    // Create group with two roles
+    const invalidGroupRes = await app.inject({
+      method: 'POST',
+      url: '/api/person-groups',
+      payload: { name: `Grupo Rol Inválido ${suffix}`, roleIds: [missingRoleId] },
+    });
+    assert.equal(invalidGroupRes.statusCode, 400);
+
+    const groupRes = await app.inject({
+      method: 'POST',
+      url: '/api/person-groups',
+      payload: {
+        name: `Grupo con Roles ${suffix}`,
+        personIds: [personId],
+        roleIds: [roleAId, roleBId],
+      },
+    });
+    assert.equal(groupRes.statusCode, 201);
+    const group = groupRes.json().group;
+    groupId = group.id;
+    assert.equal(group.roles.length, 2);
+
+    // Replace group roles and verify role counts
+    const patchGroupRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/person-groups/${groupId}`,
+      payload: { roleIds: [roleBId] },
+    });
+    assert.equal(patchGroupRes.statusCode, 200);
+    assert.equal(patchGroupRes.json().group.roles.length, 1);
+    assert.equal(patchGroupRes.json().group.roles[0].id, roleBId);
+
+    const rolesRes = await app.inject({ method: 'GET', url: '/api/person-roles' });
+    assert.equal(rolesRes.statusCode, 200);
+    const listedRoleA = rolesRes.json().roles.find((item) => item.id === roleAId);
+    const listedRoleB = rolesRes.json().roles.find((item) => item.id === roleBId);
+    assert.equal(listedRoleA.personCount, 1);
+    assert.equal(listedRoleA.groupCount, 0);
+    assert.equal(listedRoleB.personCount, 0);
+    assert.equal(listedRoleB.groupCount, 1);
+
+    // Deleting a role removes it from people and groups
+    const deleteRoleBRes = await app.inject({
+      method: 'DELETE',
+      url: `/api/person-roles/${roleBId}`,
+    });
+    assert.equal(deleteRoleBRes.statusCode, 200);
+    roleBId = null;
+
+    const groupsAfterRes = await app.inject({ method: 'GET', url: '/api/person-groups' });
+    assert.equal(groupsAfterRes.statusCode, 200);
+    const groupAfter = groupsAfterRes.json().groups.find((item) => item.id === groupId);
+    assert.deepEqual(groupAfter.roles, []);
+
+    const peopleAfterRes = await app.inject({ method: 'GET', url: '/api/people' });
+    const personAfter = peopleAfterRes.json().people.find((item) => item.id === personId);
+    assert.equal(personAfter.roles.length, 1);
+  } finally {
+    if (groupId) {
+      await app.inject({ method: 'DELETE', url: `/api/person-groups/${groupId}` });
+    }
+    if (personId) {
+      await app.inject({ method: 'DELETE', url: `/api/people/${personId}` });
+    }
+    if (roleAId) {
+      await app.inject({ method: 'DELETE', url: `/api/person-roles/${roleAId}` });
+    }
+    if (roleBId) {
+      await app.inject({ method: 'DELETE', url: `/api/person-roles/${roleBId}` });
+    }
+    if (calendarId) {
+      await app.inject({ method: 'DELETE', url: `/api/calendars/${calendarId}` });
+    }
+  }
+});
