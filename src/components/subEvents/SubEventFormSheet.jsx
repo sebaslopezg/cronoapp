@@ -93,7 +93,7 @@ export default function SubEventFormSheet({
     <BottomSheet isOpen={isOpen} title={sheetTitle} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor="subevent-title" className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label htmlFor="subevent-title" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
             Actividad / Sub-evento
           </label>
           <input
@@ -108,7 +108,7 @@ export default function SubEventFormSheet({
 
         <div className="grid grid-cols-3 gap-2.5">
           <div>
-            <label htmlFor="subevent-time" className="mb-1.5 block text-xs font-medium text-slate-700">
+            <label htmlFor="subevent-time" className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
               Hora exacta
             </label>
             <TimePicker
@@ -121,7 +121,7 @@ export default function SubEventFormSheet({
             />
           </div>
           <div>
-            <label htmlFor="subevent-minute" className="mb-1.5 block text-xs font-medium text-slate-700">
+            <label htmlFor="subevent-minute" className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
               Minuto
             </label>
             <input
@@ -135,7 +135,7 @@ export default function SubEventFormSheet({
             />
           </div>
           <div>
-            <label htmlFor="subevent-duration" className="mb-1.5 block text-xs font-medium text-slate-700">
+            <label htmlFor="subevent-duration" className="mb-1.5 block text-xs font-medium text-slate-700 dark:text-slate-300">
               Duración (m)
             </label>
             <input
@@ -164,7 +164,7 @@ export default function SubEventFormSheet({
         </div>
 
         <div>
-          <label htmlFor="subevent-comments" className="mb-1.5 block text-sm font-medium text-slate-700">
+          <label htmlFor="subevent-comments" className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
             Comentarios
           </label>
           <textarea
@@ -178,7 +178,9 @@ export default function SubEventFormSheet({
         </div>
 
         {errorMessage ? (
-          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{errorMessage}</p>
+          <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/60 dark:text-red-300">
+            {errorMessage}
+          </p>
         ) : null}
 
         <button
